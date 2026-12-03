@@ -6,12 +6,12 @@ import { MODE_ODDS, MODE_SELECTION_ODDS, type ModeKey } from '@myodd/shared';
 
 const EXPLANATIONS: Record<ModeKey, string> = {
   OVER15_MACHINE: 'Vedic Lahiri whole-sign chart at kickoff for the home ground. Only Aries rising games. Defaults to this week; use the match-day control for another day or range. Tickets prefer Over 1.5; if that price is under 1.11 the slip takes Over 2.5 instead. Up to 10 tickets at combined odds 4–6; each leg at most 1.25. The same game is never repeated on another ticket in one generation. A ticket can still lose.',
-  GOALS_DESK_V2: 'O1.5 needs at least 3 of 4 Yes plus Zi Wei + Omikuji + Lenormand Yes on O2.5 (pace); Omikuji 吉 is skipped. O2.5 needs all four Yes (also skips 吉). Defaults to that calendar day. Cheap O1.5 (1.09–1.13) switches to Asian Over 2 on the same ticket; O1.5 itself at 1.14–1.27; O2.5 at most 1.60. Lanes never mix. Up to 10 tickets; thin days pull in +1/+2 days. A ticket can still lose.',
+  GOALS_DESK_V2: 'O1.5 needs at least 3 of 4 Yes plus Zi Wei + Omikuji + Lenormand Yes on O2.5 (pace); Omikuji 吉 is skipped. O2.5 needs all four Yes (also skips 吉). Defaults to that calendar day. Cheap O1.5 (1.09–1.13) switches to Asian Over 2 on the same ticket; O1.5 itself at 1.14–1.27; O2.5 at most 1.50. Lanes never mix. Up to 10 tickets; thin days pull in +1/+2 days. A ticket can still lose.',
   GGSP_V11: 'Gematria Goal Signature Protocol v1.1. Chaldean digital root on home+away (SportyBet names expanded to Flashscore spellings) — only CLEAN roots 7–8 (skip toxic totals 54/62). HARD/SOFT toxic leagues are skipped. Over 1.5, or Asian Over 2 when Over 1.5 is priced 1.09–1.12. Defaults to that calendar day; thin days pull in the next 1–2 days. Up to 10 tickets at combined odds 3–4; each leg 1.10–1.30. The same game is never repeated on another ticket, so a thin CLEAN day may return fewer than 10. A ticket can still lose.',
   INVESTOR: 'Recommended system ticket for lower odds. Exclusive markets plus Statsman picks (BTTS, shots, team Over 0.5 / clean sheet, 1/over). Statsman ranks and gates every leg. No tackles or goal kicks. Mixed targets near 3, 4, 5, and 6. A ticket can still lose.',
   GAMBLER: 'Same markets and strict Statsman scoring as Investor, with mixed targets across 6.1–20. Investor stays recommended for its lower odds.',
-  JAPA: 'High combined odds (20.01–100). Open catalog including 1X2 (not Statsman-gated). Legs ≤2.00. Expect frequent losing tickets.',
-  LAGOS_LIFE: 'Highest target range (100+). Open catalog including 1X2 (not Statsman-gated). Highly speculative — never treat as an income plan.',
+  JAPA: 'High combined odds (20.01–100). Open catalog including 1X2 (not Statsman-gated). Legs ≤1.50. Expect frequent losing tickets.',
+  LAGOS_LIFE: 'Highest target range (100+). Open catalog including 1X2 (not Statsman-gated). Legs ≤1.50. Highly speculative — never treat as an income plan.',
 };
 
 export function ModeInfo({ name, mode, termsHash }: { name: string; mode: ModeKey; termsHash: string }) {

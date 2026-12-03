@@ -108,7 +108,7 @@ function goalsDeskSelectionAllowed(market: BookmakerMarket, outcome: BookmakerOu
   // Keep O1.5 at 1.09–1.13 so the AI can switch that event to Asian Over 2 (O1.5 ticket lane).
   if (value === 1.5) return odds >= 1.09 && odds <= 1.27;
   if (value === 2) return odds >= 1.10;
-  if (value === 2.5) return odds >= 1.10 && odds <= 1.60;
+  if (value === 2.5) return odds >= 1.10 && odds <= 1.50;
   return false;
 }
 

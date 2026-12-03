@@ -52,8 +52,8 @@ it('enforces safe per-game odds inside named-mode tickets', () => {
   expect(withinModeSelectionOdds(1.26, 'OVER15_MACHINE')).toBe(false);
   expect(withinModeSelectionOdds(1.09, 'GOALS_DESK_V2')).toBe(true);
   expect(withinModeSelectionOdds(1.08, 'GOALS_DESK_V2')).toBe(false);
-  expect(withinModeSelectionOdds(1.60, 'GOALS_DESK_V2')).toBe(true);
-  expect(withinModeSelectionOdds(1.61, 'GOALS_DESK_V2')).toBe(false);
+  expect(withinModeSelectionOdds(1.50, 'GOALS_DESK_V2')).toBe(true);
+  expect(withinModeSelectionOdds(1.51, 'GOALS_DESK_V2')).toBe(false);
   expect(withinModeOdds(4, 'OVER15_MACHINE')).toBe(true);
   expect(withinModeOdds(5, 'OVER15_MACHINE')).toBe(true);
   expect(withinModeOdds(6, 'OVER15_MACHINE')).toBe(true);
@@ -66,10 +66,10 @@ it('enforces safe per-game odds inside named-mode tickets', () => {
   expect(withinModeOdds(4, 'GGSP_V11')).toBe(true);
   expect(withinModeOdds(2.99, 'GGSP_V11')).toBe(false);
   expect(withinModeOdds(4.01, 'GGSP_V11')).toBe(false);
-  expect(withinModeSelectionOdds(2, 'JAPA')).toBe(true);
-  expect(withinModeSelectionOdds(2.01, 'JAPA')).toBe(false);
-  expect(withinModeSelectionOdds(2, 'LAGOS_LIFE')).toBe(true);
-  expect(withinModeSelectionOdds(2.01, 'LAGOS_LIFE')).toBe(false);
+  expect(withinModeSelectionOdds(1.5, 'JAPA')).toBe(true);
+  expect(withinModeSelectionOdds(1.51, 'JAPA')).toBe(false);
+  expect(withinModeSelectionOdds(1.5, 'LAGOS_LIFE')).toBe(true);
+  expect(withinModeSelectionOdds(1.51, 'LAGOS_LIFE')).toBe(false);
   expect(withinModeSelectionOdds(1.09, null)).toBe(false);
   expect(withinModeSelectionOdds(9, null)).toBe(true);
 });

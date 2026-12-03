@@ -24,14 +24,14 @@ class RiskModeTests(unittest.TestCase):
         self.assertTrue(any('fixed ticket odds' in note for note in investor.unhandledRequests))
     def test_lagoslife_has_no_artificial_million_odds_ceiling(self):
         config = parse_rules('Lagoslife Mode')
-        # Per-leg Lagoslife cap is 2.00; open catalog still allows 1X2.
-        pool = [selection(event, odds=2.0, probability=.45) for event in range(40)]
+        # Per-leg Lagoslife cap is 1.50; open catalog still allows 1X2.
+        pool = [selection(event, odds=1.5, probability=.45) for event in range(50)]
         config.numberOfSlips = 1
-        config.minimumSelections = 20
-        config.maximumSelections = 30
+        config.minimumSelections = 35
+        config.maximumSelections = 45
         candidate = generate_report(pool, config, [])['candidates'][0]
         self.assertGreater(candidate['totalOdds'], 1000000)
-        self.assertTrue(all(s['odds'] <= 2 for s in candidate['selections']))
+        self.assertTrue(all(s['odds'] <= 1.5 for s in candidate['selections']))
     @patch('app.tools.intent._parse_intent', return_value=Config())
     def test_saved_preferences_apply_only_to_unspecified_settings(self, _):
         result = parse_intent('Please make my next collection', [], {'riskMode': 'GAMBLER', 'ticketCount': 7, 'gamesPerTicket': 4})
@@ -81,8 +81,8 @@ class RiskModeTests(unittest.TestCase):
         self.assertFalse(within_mode_selection_odds(1.40, 'INVESTOR', 'Over/Under', 'Over 1.5'))
         self.assertTrue(within_mode_selection_odds(1.35, 'GAMBLER'))
         self.assertFalse(within_mode_selection_odds(1.36, 'GAMBLER'))
-        self.assertTrue(within_mode_selection_odds(2.0, 'JAPA'))
-        self.assertFalse(within_mode_selection_odds(2.01, 'JAPA'))
+        self.assertTrue(within_mode_selection_odds(1.5, 'JAPA'))
+        self.assertFalse(within_mode_selection_odds(1.51, 'JAPA'))
         pool = [selection(event, odds, .9 / odds, market='18', marketName='Over/Under', selectionName='Over 1.5') for event in range(8) for odds in (1.15, 1.22, 1.27)]
         config = parse_rules('Investor Mode')
         config.numberOfSlips = 1
@@ -155,8 +155,8 @@ class LagoslifeUnlimitedTests(unittest.TestCase):
     def test_generates_above_five_million_without_a_product_cap(self):
         config = parse_rules('Lagoslife Mode')
         config.numberOfSlips = 1
-        config.minimumSelections = config.maximumSelections = 30
-        pool = [selection(event, odds=2.0, probability=.45) for event in range(30)]
+        config.minimumSelections = config.maximumSelections = 40
+        pool = [selection(event, odds=1.5, probability=.45) for event in range(40)]
         candidate = generate_report(pool, config, [])['candidates'][0]
         self.assertGreater(candidate['totalOdds'], 5_000_000)
 

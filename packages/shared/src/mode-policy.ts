@@ -61,13 +61,13 @@ export const O15_LEG_ODDS_MAX = 1.27;
 export const MODE_SELECTION_ODDS = {
   OVER15_MACHINE: { minimum: MIN_SELECTION_ODDS, maximum: 1.25 },
   /** 1.09 kept so cheap O1.5 can convert to Asian Over 2 on the O1.5 ticket lane. */
-  GOALS_DESK_V2: { minimum: 1.09, maximum: 1.60 },
+  GOALS_DESK_V2: { minimum: 1.09, maximum: 1.50 },
   /** 1.09 kept so cheap O1.5 can convert to Asian Over 2. */
   GGSP_V11: { minimum: 1.09, maximum: 1.30 },
   INVESTOR: { minimum: MIN_SELECTION_ODDS, maximum: 1.35 },
   GAMBLER: { minimum: MIN_SELECTION_ODDS, maximum: 1.35 },
-  JAPA: { minimum: MIN_SELECTION_ODDS, maximum: 2 },
-  LAGOS_LIFE: { minimum: MIN_SELECTION_ODDS, maximum: 2 },
+  JAPA: { minimum: MIN_SELECTION_ODDS, maximum: 1.5 },
+  LAGOS_LIFE: { minimum: MIN_SELECTION_ODDS, maximum: 1.5 },
 } as const;
 
 /** Corners, shots/SOT, Home or Over 2.5, Away or Over 2.5 — Investor/Gambler leg max 1.45. */
