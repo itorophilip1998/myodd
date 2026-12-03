@@ -45,6 +45,8 @@ export const MODE_ODDS = {
   GAMBLER: { minimum: 6.1, maximum: 20 },
   JAPA: { minimum: 20.01, maximum: 100 },
   LAGOS_LIFE: { minimum: 100, maximum: null },
+  /** Basketball moneyline / handicap / totals. Ticket band mirrors Investor. */
+  BASKETBALL: { minimum: 3, maximum: 6 },
 } as const;
 
 /**
@@ -68,6 +70,7 @@ export const MODE_SELECTION_ODDS = {
   GAMBLER: { minimum: MIN_SELECTION_ODDS, maximum: 1.30 },
   JAPA: { minimum: MIN_SELECTION_ODDS, maximum: 1.35 },
   LAGOS_LIFE: { minimum: MIN_SELECTION_ODDS, maximum: 1.35 },
+  BASKETBALL: { minimum: MIN_SELECTION_ODDS, maximum: 1.5 },
 } as const;
 
 /** Corners, shots/SOT, Home or Over 2.5, Away or Over 2.5 — Investor/Gambler leg max 1.38. */
@@ -132,6 +135,7 @@ export function modeKeyFromLabel(label?: string | null): ModeKey | null {
   if (/\bgam(?:b)?ler\b/.test(text)) return 'GAMBLER';
   if (/\bjapa\b/.test(text)) return 'JAPA';
   if (/\blagos/.test(text)) return 'LAGOS_LIFE';
+  if (/\bbasketball\b|\bhoops?\b|\bnba\b/.test(text)) return 'BASKETBALL';
   return null;
 }
 

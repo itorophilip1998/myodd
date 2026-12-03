@@ -144,6 +144,7 @@ Four selectable modes also work as typed keywords and enforce **hard per-ticket 
 | Gambler Mode (also `Gamler Mode`) | 6.1–20 | 1.10–1.35 |
 | Japa Mode | 20.01–50 | 1.10–1.50 |
 | Lagoslife / Lagos-Lifes Mode | 35–50 | 1.10–1.50 |
+| Basketball Mode | 3–6 | 1.10–1.50 |
 
 Ticket odds never exceed **50** in any mode. Explicit odds targets narrow the mode band; asking above 50 is blocked before generate starts. A typed contradictory target fails clearly; a final mode selected in the controls overrides an older conflicting range and reports that change. Nearest-odds adjustment cannot escape a named band. Inventory, selection-count, numerical and bookmaker constraints still apply. These names do not promise prediction accuracy or a guaranteed outcome.
 

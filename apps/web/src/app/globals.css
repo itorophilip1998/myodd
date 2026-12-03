@@ -435,6 +435,7 @@ button, a, summary { transition: color .18s, background .18s, border-color .18s,
 .mode-option-wrap.gambler { --mode-color: #e3cf8b; }
 .mode-option-wrap.japa { --mode-color: #d6b4ff; }
 .mode-option-wrap.lagos { --mode-color: #f3a18b; }
+.mode-option-wrap.basketball { --mode-color: #f0b27a; }
 .mode-option {
   text-align: left; border: 1px solid #ffffff16;
   background: linear-gradient(145deg, #1b2922, #131e19); border-radius: 16px;

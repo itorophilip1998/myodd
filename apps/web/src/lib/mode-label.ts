@@ -8,6 +8,7 @@ export const MODE_TAG: Record<ModeKey, string> = {
   GAMBLER: 'Gambler',
   JAPA: 'Japa',
   LAGOS_LIFE: 'Lagoslife',
+  BASKETBALL: 'Basketball',
 };
 
 export function modeTag(mode?: string | null) {

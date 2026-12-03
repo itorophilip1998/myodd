@@ -12,6 +12,7 @@ const EXPLANATIONS: Record<ModeKey, string> = {
   GAMBLER: 'Same markets and strict Statsman scoring as Investor, with mixed targets across 6.1–20. Investor stays recommended for its lower odds. Filters improve selection quality; they do not guarantee wins.',
   JAPA: 'High combined odds (20.01–100). Same Statsman pick gates as Investor/Gambler (no raw 1X2). Legs ≤1.35. Expect frequent losing tickets.',
   LAGOS_LIFE: 'Highest target range (100+). Same Statsman pick gates as Investor/Gambler (no raw 1X2). Legs ≤1.35. Highly speculative — never treat as an income plan.',
+  BASKETBALL: 'SportyBet basketball only. Options: Winner (incl. OT), Handicap (incl. OT), and Total points. Tickets 3–6 combined odds; each leg 1.10–1.50. Uses an odds-based basketball scorer — not Statsman. A ticket can still lose.',
 };
 
 export function ModeInfo({ name, mode, termsHash }: { name: string; mode: ModeKey; termsHash: string }) {

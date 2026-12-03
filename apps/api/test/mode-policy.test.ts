@@ -70,6 +70,11 @@ it('enforces safe per-game odds inside named-mode tickets', () => {
   expect(withinModeSelectionOdds(1.36, 'JAPA')).toBe(false);
   expect(withinModeSelectionOdds(1.35, 'LAGOS_LIFE')).toBe(true);
   expect(withinModeSelectionOdds(1.36, 'LAGOS_LIFE')).toBe(false);
+  expect(withinModeSelectionOdds(1.5, 'BASKETBALL')).toBe(true);
+  expect(withinModeSelectionOdds(1.51, 'BASKETBALL')).toBe(false);
+  expect(withinModeOdds(3, 'BASKETBALL')).toBe(true);
+  expect(withinModeOdds(6, 'BASKETBALL')).toBe(true);
+  expect(withinModeOdds(6.01, 'BASKETBALL')).toBe(false);
   expect(withinModeSelectionOdds(1.09, null)).toBe(false);
   expect(withinModeSelectionOdds(9, null)).toBe(true);
 });

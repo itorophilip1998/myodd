@@ -1,4 +1,4 @@
-import { isVirtualGame, listingMarketIdsForMode, systemFixture, type BookmakerFixture, type GenerationConfig, type MatchDayWindow } from '@myodd/shared';
+import { isVirtualGame, listingMarketIdsForMode, SPORTYBET_SPORT_IDS, systemFixture, type BookmakerFixture, type GenerationConfig, type MatchDayWindow } from '@myodd/shared';
 import type { BookmakerProvider } from '../bookmaker/bookmaker.provider';
 
 const PAGE_SIZE = 100, MAX_PAGES = 20;
@@ -47,21 +47,23 @@ export class SystemFixtureLoader {
     const listed = new Map<string, BookmakerFixture>();
     let ended = false, failures = 0;
     const marketIds = listingMarketIdsForMode(mode);
+    const basketball = mode === 'BASKETBALL';
+    const sportId = basketball ? SPORTYBET_SPORT_IDS.BASKETBALL : SPORTYBET_SPORT_IDS.FOOTBALL;
     for (let pageNum = 1; pageNum <= MAX_PAGES && !ended; pageNum += 1) {
       if (onProgress) await onProgress(`Loading games, page ${pageNum}`);
       try {
         const systemMode = mode === 'OVER15_MACHINE' || mode === 'GOALS_DESK_V2' || mode === 'GGSP_V11' || mode === 'GAMBLER' ? mode : 'INVESTOR';
         const page = await this.provider.getFixtures({
           pageNum, pageSize: PAGE_SIZE, timelineHours, todayGames: false,
-          marketIds, systemOnly: true, systemMode,
+          marketIds, systemOnly: !basketball, systemMode: basketball ? null : systemMode, sportId,
         });
         for (const fixture of page) listed.set(fixture.eventId, fixture);
         if (page.length < PAGE_SIZE) ended = true;
       } catch { failures += 1; }
     }
-    if (!listed.size && failures) throw new Error('The daily football feed is unavailable. Please retry.');
+    if (!listed.size && failures) throw new Error(basketball ? 'The daily basketball feed is unavailable. Please retry.' : 'The daily football feed is unavailable. Please retry.');
     const day = [...listed.values()].filter(f => inWindow(f, window)).sort((a, b) => a.kickoffAt.localeCompare(b.kickoffAt) || a.eventId.localeCompare(b.eventId));
-    const fixtures = day.map(f => systemFixture(f, mode)).filter(f => f.markets.length);
+    const fixtures = (basketball ? day : day.map(f => systemFixture(f, mode))).filter(f => f.markets.length);
     const notices = [failures ? `${failures} daily fixture pages were unavailable; coverage is partial.` : '',
       !ended ? 'The daily fixture listing reached its page bound or was incomplete; coverage is partial.' : '',
     ].filter(Boolean);

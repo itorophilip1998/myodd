@@ -17,6 +17,7 @@ MODES = (
     (r'\bstatsman\s+modes?\b', 'INVESTOR', 'VERY_LOW', 3., 6.),
     (r'\bjapa\s+modes?\b', 'JAPA', 'HIGHER', 20.01, 100.),
     (r'\blagos[\s-]*(?:li(?:f|v)es?|life)(?:\s+modes?)?\b', 'LAGOS_LIFE', 'VERY_HIGH', 100, None),
+    (r'\bbasketball\s+modes?\b|\bhoops?\s+modes?\b', 'BASKETBALL', 'LOWER', 3., 6.),
 )
 
 

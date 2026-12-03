@@ -82,7 +82,10 @@ class ModeAgent:
             })
 
         scoring_model = runtime.model
-        if config.riskMode in STATSMAN_ENGINE_MODES and not isinstance(scoring_model, StatsmanModel):
+        if config.riskMode == 'BASKETBALL':
+            from app.llms.scoring import OddsModel
+            scoring_model = OddsModel()
+        elif config.riskMode in STATSMAN_ENGINE_MODES and not isinstance(scoring_model, StatsmanModel):
             scoring_model = _ensure_statsman(runtime)
         pool = await score(fixtures, runtime, model=scoring_model)
         loop = asyncio.get_running_loop()
@@ -119,6 +122,16 @@ class ModeAgent:
                 'unhandledRequests': [
                     *config.unhandledRequests,
                     f'GGSP v1.1 kept {len(pool)} CLEAN Over 1.5 legs from {before} scored outcomes (Flashscore names; senior hygiene; Chaldean roots 7–8; HARD/SOFT league skips; tickets 3–4; no same-game repeat).',
+                ],
+            })
+        elif config.riskMode == 'BASKETBALL':
+            from app.tools.basketball_picks import apply_basketball_ticket_filter
+            before = len(pool)
+            pool = apply_basketball_ticket_filter(pool)
+            config = config.model_copy(update={
+                'unhandledRequests': [
+                    *config.unhandledRequests,
+                    f'Basketball Mode kept {len(pool)} Winner/Handicap/Total legs from {before} scored outcomes (SportyBet basketball; legs ≤1.50; tickets 3–6; one pick per game).',
                 ],
             })
         elif config.riskMode in STATSMAN_ENGINE_MODES and isinstance(scoring_model, StatsmanModel):

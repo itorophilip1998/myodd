@@ -32,6 +32,7 @@ const MODES = [
   { name: 'Gambler Mode', key: 'GAMBLER' as const, risk: 'Medium risk', detail: 'Mixed tickets 6.1–20 · legs ≤1.30 (corners/shots/1·over ≤1.38) · Statsman', icon: '♧', tone: 'gambler', recommended: false, termsHash: 'mode-gambler' },
   { name: 'Japa Mode', key: 'JAPA' as const, risk: 'High risk', detail: `Ticket 20.01–${MODE_ODDS.JAPA.maximum} · each game ≤1.35 · Statsman`, icon: '↗', tone: 'japa', recommended: false, termsHash: 'mode-japa' },
   { name: 'Lagoslife Mode', key: 'LAGOS_LIFE' as const, risk: 'Super high risk', detail: 'Ticket 100+ · no maximum · each game ≤1.35 · Statsman', icon: 'ϟ', tone: 'lagos', recommended: false, termsHash: 'mode-lagos-life' },
+  { name: 'Basketball Mode', key: 'BASKETBALL' as const, risk: 'Basketball · lower odds', detail: 'Tickets 3–6 · legs ≤1.50 · Winner / Handicap / Totals', icon: '◉', tone: 'basketball', recommended: false, termsHash: 'mode-basketball' },
 ];
 
 const TICKET_CHOICES = Array.from({ length: MAX_TICKETS }, (_, i) => i + 1);

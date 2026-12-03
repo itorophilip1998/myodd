@@ -43,6 +43,8 @@ export interface BookmakerFixture {
   categoryName: string;
   kickoffAt: string;
   matchStatus: string;
+  /** Sportradar sport id when known (e.g. sr:sport:1 football, sr:sport:2 basketball). */
+  sportId?: string;
   score?: string | null;
   markets: BookmakerMarket[];
 }

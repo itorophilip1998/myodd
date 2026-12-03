@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { listingMarketIdsForMode, SPORTYBET_MARKET_IDS, systemFixture } from '@myodd/shared';
+import { listingMarketIdsForMode, SPORTYBET_MARKET_IDS, SPORTYBET_SPORT_IDS, systemFixture } from '@myodd/shared';
 import type {
   LiveFixture,
   BookmakerBooking,
@@ -28,13 +28,16 @@ const DEFAULT_MARKETS = [
 export class SportyBetProvider implements BookmakerProvider {
   constructor(private readonly client: SportyBetClient) {}
 
-  async getLiveFixtures(): Promise<LiveFixture[]> {
+  async getLiveFixtures(sportId = SPORTYBET_SPORT_IDS.FOOTBALL): Promise<LiveFixture[]> {
     const region = this.client.regionCode;
+    const sport = encodeURIComponent(sportId || SPORTYBET_SPORT_IDS.FOOTBALL);
     const data = await this.client.get<Parameters<typeof mapLiveFixtures>[0]>(
-      `/api/${region}/factsCenter/configurableLiveOrPrematchEvents?sportId=sr%3Asport%3A1&withTwoUpMarket=true&withOneUpMarket=true&_t=${Date.now()}`,
+      `/api/${region}/factsCenter/configurableLiveOrPrematchEvents?sportId=${sport}&withTwoUpMarket=true&withOneUpMarket=true&_t=${Date.now()}`,
       { retries: 1 },
     );
-    if (!Array.isArray(data)) throw new Error('Live football feed returned an unexpected format');
+    if (!Array.isArray(data)) throw new Error(sportId === SPORTYBET_SPORT_IDS.BASKETBALL
+      ? 'Live basketball feed returned an unexpected format'
+      : 'Live football feed returned an unexpected format');
     return mapLiveFixtures(data);
   }
 
@@ -64,10 +67,11 @@ export class SportyBetProvider implements BookmakerProvider {
     const timeline = Math.min(query.timelineHours ?? 48, 720);
     const marketId = (query.marketIds ?? DEFAULT_MARKETS.split(',')).join(',');
     const todayGames = query.todayGames ?? true;
+    const sportId = query.sportId || SPORTYBET_SPORT_IDS.FOOTBALL;
     const t = Date.now();
     const path =
       `/api/${region}/factsCenter/pcUpcomingEvents` +
-      `?sportId=sr:sport:1` +
+      `?sportId=${encodeURIComponent(sportId)}` +
       `&marketId=${encodeURIComponent(marketId)}` +
       `&pageSize=${pageSize}` +
       `&pageNum=${pageNum}` +
@@ -75,12 +79,12 @@ export class SportyBetProvider implements BookmakerProvider {
       `&timeline=${timeline}` +
       `&_t=${t}`;
 
-    const cacheKey = `sporty:fixtures:${region}:${pageNum}:${pageSize}:${timeline}:${todayGames}:${marketId}`;
+    const cacheKey = `sporty:fixtures:${region}:${sportId}:${pageNum}:${pageSize}:${timeline}:${todayGames}:${marketId}`;
     const data = await this.client.get<{
       totalNum?: number;
       tournaments?: unknown[];
     }>(path, { cacheKey: query.fresh ? undefined : cacheKey });
-    const fixtures = mapFixtures(data as never);
+    const fixtures = mapFixtures(data as never).map(f => ({ ...f, sportId: f.sportId || sportId }));
     return query.systemOnly ? fixtures.map(f => systemFixture(f, query.systemMode)) : fixtures;
   }
 
@@ -97,6 +101,7 @@ export class SportyBetProvider implements BookmakerProvider {
         marketIds,
         systemOnly: query.systemOnly,
         systemMode: query.systemMode,
+        sportId: query.sportId,
         fresh: query.fresh,
       });
       for (const fixture of page) {
