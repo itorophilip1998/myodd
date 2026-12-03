@@ -12,33 +12,33 @@ function fixture(id: number, approved = true): BookmakerFixture {
 }
 afterEach(() => vi.restoreAllMocks());
 
-it('over 1.5 machine allows totals with the O1.5→O2.5 price rule and 1.25 leg cap', () => {
+it('over 1.5 machine allows totals with the O1.5→O2.5 price rule and 1.22 leg cap', () => {
   const ou = { marketId: '18', marketName: 'Over/Under', specifier: 'total=1.5', status: 'open', outcomes: [] };
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.18 }, 'OVER15_MACHINE')).toBe(true);
   // Cheap O1.5 stays on the listing so AI can switch that event to O2.5.
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.08 }, 'OVER15_MACHINE')).toBe(true);
-  expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.26 }, 'OVER15_MACHINE')).toBe(false);
+  expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.23 }, 'OVER15_MACHINE')).toBe(false);
   expect(systemSelectionAllowed({ ...ou, specifier: 'total=2.5' }, { ...outcome, outcomeName: 'Over 2.5', odds: 1.20 }, 'OVER15_MACHINE')).toBe(true);
   expect(systemSelectionAllowed({ marketId: '10', marketName: 'Double Chance', specifier: '', status: 'open', outcomes: [] }, outcome, 'OVER15_MACHINE')).toBe(false);
   expect(systemConfig('OVER15_MACHINE')).toMatchObject({ riskMode: 'OVER15_MACHINE', numberOfSlips: 10, minimumOdds: 4, maximumOdds: 6 });
 });
 
-it('goals desk v2 allows O1.5 1.09–1.27 (for Asian switch), Asian Over 2, and O2.5 ≤1.50', () => {
+it('goals desk v2 allows O1.5 1.09–1.22 (for Asian switch), Asian Over 2, and O2.5 ≤1.40', () => {
   const ou = { marketId: '18', marketName: 'Over/Under', specifier: 'total=1.5', status: 'open', outcomes: [] };
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.18 }, 'GOALS_DESK_V2')).toBe(true);
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.09 }, 'GOALS_DESK_V2')).toBe(true);
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.13 }, 'GOALS_DESK_V2')).toBe(true);
-  expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.27 }, 'GOALS_DESK_V2')).toBe(true);
+  expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.22 }, 'GOALS_DESK_V2')).toBe(true);
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.08 }, 'GOALS_DESK_V2')).toBe(false);
-  expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.28 }, 'GOALS_DESK_V2')).toBe(false);
+  expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.23 }, 'GOALS_DESK_V2')).toBe(false);
   expect(systemSelectionAllowed({ ...ou, specifier: 'total=2' }, { ...outcome, outcomeName: 'Over 2', odds: 1.22 }, 'GOALS_DESK_V2')).toBe(true);
-  expect(systemSelectionAllowed({ ...ou, specifier: 'total=2.5' }, { ...outcome, outcomeName: 'Over 2.5', odds: 1.50 }, 'GOALS_DESK_V2')).toBe(true);
-  expect(systemSelectionAllowed({ ...ou, specifier: 'total=2.5' }, { ...outcome, outcomeName: 'Over 2.5', odds: 1.51 }, 'GOALS_DESK_V2')).toBe(false);
+  expect(systemSelectionAllowed({ ...ou, specifier: 'total=2.5' }, { ...outcome, outcomeName: 'Over 2.5', odds: 1.40 }, 'GOALS_DESK_V2')).toBe(true);
+  expect(systemSelectionAllowed({ ...ou, specifier: 'total=2.5' }, { ...outcome, outcomeName: 'Over 2.5', odds: 1.41 }, 'GOALS_DESK_V2')).toBe(false);
   expect(systemConfig('GOALS_DESK_V2')).toMatchObject({ riskMode: 'GOALS_DESK_V2', numberOfSlips: 10, minimumOdds: 3, maximumOdds: 6 });
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.22 }, 'GGSP_V11')).toBe(true);
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.09 }, 'GGSP_V11')).toBe(true);
-  expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.30 }, 'GGSP_V11')).toBe(true);
-  expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.31 }, 'GGSP_V11')).toBe(false);
+  expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.25 }, 'GGSP_V11')).toBe(true);
+  expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.26 }, 'GGSP_V11')).toBe(false);
   expect(systemSelectionAllowed({ ...ou, specifier: 'total=2' }, { ...outcome, outcomeName: 'Over 2', odds: 1.20 }, 'GGSP_V11')).toBe(true);
   expect(systemSelectionAllowed({ ...ou, specifier: 'total=2.5' }, { ...outcome, outcomeName: 'Over 2.5', odds: 1.20 }, 'GGSP_V11')).toBe(false);
   expect(systemConfig('GGSP_V11')).toMatchObject({ riskMode: 'GGSP_V11', numberOfSlips: 10, minimumOdds: 3, maximumOdds: 4 });

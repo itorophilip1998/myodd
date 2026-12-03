@@ -81,7 +81,7 @@ class AgentTests(unittest.TestCase):
                         self.assertGreaterEqual(ticket['totalOdds'], low)
                         if high is not None:
                             self.assertLessEqual(ticket['totalOdds'], high)
-                        self.assertTrue(all(s['odds'] <= (1.35 if mode in ('INVESTOR', 'GAMBLER') else 2) for s in ticket['selections']))
+                        self.assertTrue(all(s['odds'] <= (1.30 if mode in ('INVESTOR', 'GAMBLER') else 2) for s in ticket['selections']))
             # Statsman engine skips recent-score trends for these modes.
             self.assertEqual(history.call_count, 0)
             self.assertEqual(trends.call_count, 0)
