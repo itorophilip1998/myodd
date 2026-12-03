@@ -79,7 +79,7 @@ function withinInvestorLegBand(odds: number, market: BookmakerMarket, outcome: B
 }
 
 function withinOver15LegBand(odds: number) {
-  return Number.isFinite(odds) && odds >= 1.1 && odds <= 1.25;
+  return Number.isFinite(odds) && odds >= 1.1 && odds <= 1.22;
 }
 
 function over15SelectionAllowed(market: BookmakerMarket, outcome: BookmakerOutcome) {
@@ -91,7 +91,7 @@ function over15SelectionAllowed(market: BookmakerMarket, outcome: BookmakerOutco
   if (!line) return false;
   const value = Number(line);
   // Keep O1.5 even when priced under 1.11 so the AI can switch that event to O2.5.
-  if (value === 1.5) return Number.isFinite(outcome.odds) && outcome.odds >= 1.01 && outcome.odds <= 1.25;
+  if (value === 1.5) return Number.isFinite(outcome.odds) && outcome.odds >= 1.01 && outcome.odds <= 1.22;
   if (value === 2.5) return withinOver15LegBand(outcome.odds);
   return false;
 }
@@ -107,9 +107,9 @@ function goalsDeskSelectionAllowed(market: BookmakerMarket, outcome: BookmakerOu
   const odds = outcome.odds;
   if (!Number.isFinite(odds)) return false;
   // Keep O1.5 at 1.09–1.13 so the AI can switch that event to Asian Over 2 (O1.5 ticket lane).
-  if (value === 1.5) return odds >= 1.09 && odds <= 1.27;
+  if (value === 1.5) return odds >= 1.09 && odds <= 1.22;
   if (value === 2) return odds >= 1.10;
-  if (value === 2.5) return odds >= 1.10 && odds <= 1.50;
+  if (value === 2.5) return odds >= 1.10 && odds <= 1.40;
   return false;
 }
 
@@ -124,8 +124,8 @@ function ggspSelectionAllowed(market: BookmakerMarket, outcome: BookmakerOutcome
   const odds = outcome.odds;
   if (!Number.isFinite(odds)) return false;
   // Keep O1.5 at 1.09–1.12 so the AI can switch that event to Asian Over 2.
-  if (value === 1.5) return odds >= 1.09 && odds <= 1.30;
-  if (value === 2) return odds >= 1.10 && odds <= 1.30;
+  if (value === 1.5) return odds >= 1.09 && odds <= 1.25;
+  if (value === 2) return odds >= 1.10 && odds <= 1.25;
   return false;
 }
 

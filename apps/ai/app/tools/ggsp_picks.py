@@ -2,7 +2,7 @@
 
 Over path (combined ticket odds 3–4):
   - If Over 1.5 is priced 1.09–1.12 → book Asian Over 2 (`total=2`) instead.
-  - If Over 1.5 is priced 1.13–1.35 → book Over 1.5.
+  - If Over 1.5 is priced 1.13–1.25 → book Over 1.5.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from app.llms.national_tournaments import is_national_team_tournament
 from app.llms.senior_hygiene import passes_senior_hygiene
 from app.schemas import Market, ScoredSelection
 
-MAX_LEG_ODDS = 1.30
+MAX_LEG_ODDS = 1.25
 MIN_LEG_ODDS = 1.10
 O15_LIST_MIN = 1.09  # keep cheap O1.5 so we can switch to Asian Over 2
 O15_ASIAN_MIN = 1.09

@@ -25,13 +25,13 @@ import {
 } from '@/lib/prediction-book';
 
 const MODES = [
-  { name: 'Over 1.5 Machine', key: 'OVER15_MACHINE' as const, risk: 'Low risk · O1.5 card', detail: 'Week by default · tickets 4–6 · legs ≤1.25 · no same-game repeat', icon: '◇', tone: 'over15', recommended: false, termsHash: 'mode-over15-machine' },
-  { name: 'Goals Desk v2', key: 'GOALS_DESK_V2' as const, risk: 'Low risk · ≥3 Yes O1.5 · all-4 O2.5', detail: 'That day by default · date range OK · O1.5 lane 3–5 · O2.5 4–6', icon: '✦', tone: 'goalsdesk', recommended: false, termsHash: 'mode-goals-desk-v2' },
+  { name: 'Over 1.5 Machine', key: 'OVER15_MACHINE' as const, risk: 'Low risk · O1.5 card', detail: 'Week by default · tickets 4–6 · legs ≤1.22 · no same-game repeat', icon: '◇', tone: 'over15', recommended: false, termsHash: 'mode-over15-machine' },
+  { name: 'Goals Desk v2', key: 'GOALS_DESK_V2' as const, risk: 'Low risk · all-4 Yes O1.5 · all-4 O2.5', detail: 'That day by default · date range OK · O1.5 lane 3–5 · O2.5 4–6', icon: '✦', tone: 'goalsdesk', recommended: false, termsHash: 'mode-goals-desk-v2' },
   { name: 'GGSP v1.1', key: 'GGSP_V11' as const, risk: 'Low risk · Chaldean CLEAN O1.5', detail: 'That day · thin +1/+2 · tickets 3–4 · Asian O2 on 1.09–1.12', icon: '⬡', tone: 'ggsp', recommended: false, termsHash: 'mode-ggsp-v11' },
-  { name: 'Investor Mode', key: 'INVESTOR' as const, risk: 'Recommended · lower odds', detail: 'Mixed tickets 3–6 · legs ≤1.35 (corners/shots/1·over ≤1.45) · Statsman', icon: '◈', tone: 'investor', recommended: true, termsHash: 'mode-investor' },
-  { name: 'Gambler Mode', key: 'GAMBLER' as const, risk: 'Medium risk', detail: 'Mixed tickets 6.1–20 · legs ≤1.35 (corners/shots/1·over ≤1.45) · Statsman', icon: '♧', tone: 'gambler', recommended: false, termsHash: 'mode-gambler' },
-  { name: 'Japa Mode', key: 'JAPA' as const, risk: 'High risk', detail: `Ticket 20.01–${MODE_ODDS.JAPA.maximum} · each game ≤1.50`, icon: '↗', tone: 'japa', recommended: false, termsHash: 'mode-japa' },
-  { name: 'Lagoslife Mode', key: 'LAGOS_LIFE' as const, risk: 'Super high risk', detail: 'Ticket 100+ · no maximum · each game ≤1.50', icon: 'ϟ', tone: 'lagos', recommended: false, termsHash: 'mode-lagos-life' },
+  { name: 'Investor Mode', key: 'INVESTOR' as const, risk: 'Recommended · lower odds', detail: 'Mixed tickets 3–6 · legs ≤1.30 (corners/shots/1·over ≤1.38) · Statsman', icon: '◈', tone: 'investor', recommended: true, termsHash: 'mode-investor' },
+  { name: 'Gambler Mode', key: 'GAMBLER' as const, risk: 'Medium risk', detail: 'Mixed tickets 6.1–20 · legs ≤1.30 (corners/shots/1·over ≤1.38) · Statsman', icon: '♧', tone: 'gambler', recommended: false, termsHash: 'mode-gambler' },
+  { name: 'Japa Mode', key: 'JAPA' as const, risk: 'High risk', detail: `Ticket 20.01–${MODE_ODDS.JAPA.maximum} · each game ≤1.35 · Statsman`, icon: '↗', tone: 'japa', recommended: false, termsHash: 'mode-japa' },
+  { name: 'Lagoslife Mode', key: 'LAGOS_LIFE' as const, risk: 'Super high risk', detail: 'Ticket 100+ · no maximum · each game ≤1.35 · Statsman', icon: 'ϟ', tone: 'lagos', recommended: false, termsHash: 'mode-lagos-life' },
   { name: 'Basketball Mode', key: 'BASKETBALL' as const, risk: 'Basketball · lower odds', detail: 'Tickets 3–6 · legs ≤1.50 · Winner / Handicap / Totals', icon: '◉', tone: 'basketball', recommended: false, termsHash: 'mode-basketball' },
 ];
 
@@ -304,14 +304,14 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
       effectiveCode ? `Source code: ${effectiveCode}.` : '',
       `${mode} system ticket. Statsman ranks picks from the exclusive markets plus Statsman ticket options. Ignore requested markets, odds, ticket counts, and game counts.`,
       modeBand.key === 'OVER15_MACHINE'
-        ? 'Over 1.5 Machine: Aries rising only. Prefer Over 1.5; if priced under 1.11 take Over 2.5. Use the selected match day or range (defaults to this week). Build up to 10 tickets at combined odds 4–6. Never reuse the same game on another ticket. Legs 1.10–1.25.'
+        ? 'Over 1.5 Machine: Aries rising only. Prefer Over 1.5; if priced under 1.11 take Over 2.5. Use the selected match day or range (defaults to this week). Build up to 10 tickets at combined odds 4–6. Never reuse the same game on another ticket. Legs 1.10–1.22.'
         : modeBand.key === 'GOALS_DESK_V2'
-          ? 'Goals Desk v2: O1.5 needs ≥3 of 4 Yes plus Zi Wei + Omikuji + Lenormand Yes on O2.5 (pace), skips Omikuji 吉; O2.5 needs all-4 Yes (also skips 吉). If Over 1.5 is 1.09–1.13 take Asian Over 2 (same O1.5 ticket). If Over 1.5 is 1.14–1.27 take Over 1.5. Over 2.5 when all-4 Yes and ≤1.50. Never mix lanes. O1.5 tickets at 3–5; O2.5 at 4–6. Up to 10 tickets. Thin days pull in +1/+2 days.'
+          ? 'Goals Desk v2: O1.5 needs all-4 Yes plus Zi Wei + Omikuji + Lenormand Yes on O2.5 (pace), skips Omikuji 吉; O2.5 needs all-4 Yes (also skips 吉). If Over 1.5 is 1.09–1.13 take Asian Over 2 (same O1.5 ticket). If Over 1.5 is 1.14–1.22 take Over 1.5. Over 2.5 when all-4 Yes and ≤1.40. Never mix lanes. O1.5 tickets at 3–5; O2.5 at 4–6. Up to 10 tickets. Thin days pull in +1/+2 days.'
           : modeBand.key === 'GGSP_V11'
-            ? 'GGSP v1.1: Chaldean CLEAN roots 7–8 on home+away (Flashscore name aliases; skip toxic 54/62). HARD/SOFT league skips. Over 1.5, or Asian Over 2 when Over 1.5 is 1.09–1.12. Use the selected match day or range (defaults to that day; thin days pull in +1/+2). Build up to 10 tickets at combined odds 3–4. Never reuse the same game on another ticket. Legs 1.10–1.30.'
+            ? 'GGSP v1.1: Chaldean CLEAN roots 7–8 on home+away (Flashscore name aliases; skip toxic 54/62). HARD/SOFT league skips. Over 1.5, or Asian Over 2 when Over 1.5 is 1.09–1.12. Use the selected match day or range (defaults to that day; thin days pull in +1/+2). Build up to 10 tickets at combined odds 3–4. Never reuse the same game on another ticket. Legs 1.10–1.25.'
             : modeBand.key === 'INVESTOR'
-              ? 'Statsman engine ranks picks. Build 3 tickets near 3, 3 near 4, 2 near 5, and 2 near 6 odds, strictly within 3–6. Legs 1.10–1.35; corners, shots/SOT, 1·over/2·over up to 1.45.'
-              : 'Statsman engine ranks picks. Build 10 tickets with mixed targets across 6.1–20 odds. Legs 1.10–1.35; corners, shots/SOT, 1·over/2·over up to 1.45.',
+              ? 'Statsman engine ranks picks. Build 3 tickets near 3, 3 near 4, 2 near 5, and 2 near 6 odds, strictly within 3–6. Legs 1.10–1.30; corners, shots/SOT, 1·over/2·over up to 1.38.'
+              : 'Statsman engine ranks picks. Build 10 tickets with mixed targets across 6.1–20 odds. Legs 1.10–1.30; corners, shots/SOT, 1·over/2·over up to 1.38.',
       dateLine,
     ] : [
       predictionBook.length ? `Keep these ${predictionBook.length} prediction picks exactly. Original matches only.` : '',

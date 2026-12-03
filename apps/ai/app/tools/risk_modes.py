@@ -56,9 +56,9 @@ def lock_system_mode(config: Config, instruction: str, mode: str = 'INVESTOR') -
     if _MARKET_REQUEST.search(user) and mode not in ('OVER15_MACHINE', 'GOALS_DESK_V2', 'GGSP_V11'):
         note(f'{label} chooses the markets. Requested markets were not applied.')
     if mode == 'OVER15_MACHINE':
-        note('Over 1.5 Machine: Aries rising only · Over 1.5 (or Over 2.5 if O1.5 < 1.11) · week range by default · up to 10 tickets at 4–6 · no same-game repeat · legs ≤1.25.')
+        note('Over 1.5 Machine: Aries rising only · Over 1.5 (or Over 2.5 if O1.5 < 1.11) · week range by default · up to 10 tickets at 4–6 · no same-game repeat · legs ≤1.22.')
     if mode == 'GOALS_DESK_V2':
-        note('Goals Desk v2: O1.5 ≥3 of 4 Yes + ZW/OMI/LEN O2.5 pace · skip Omikuji 吉 · O2.5 all-4 Yes · O1.5 1.14–1.27 · Asian O2 when O1.5 is 1.09–1.13 · O2.5 ≤1.50 · O1.5 lane 3–5 · O2.5 lane 4–6 · up to 10 tickets · thin days pull in +1/+2 days.')
+        note('Goals Desk v2: O1.5 all-4 Yes + ZW/OMI/LEN O2.5 pace · skip Omikuji 吉 · O2.5 all-4 Yes · O1.5 1.14–1.22 · Asian O2 when O1.5 is 1.09–1.13 · O2.5 ≤1.40 · O1.5 lane 3–5 · O2.5 lane 4–6 · up to 10 tickets · thin days pull in +1/+2 days.')
     if mode == 'GGSP_V11':
         note('GGSP v1.1: Chaldean CLEAN roots 7–8 (Flashscore name aliases) · HARD/SOFT league skips · Over 1.5 or Asian Over 2 when O1.5 is 1.09–1.12 · that day by default · thin days pull in +1/+2 · up to 10 tickets at 3–4 · no same-game repeat · legs ≤1.30.')
     tickets = requested_ticket_count(user)
