@@ -1,15 +1,15 @@
-"""Ticket pick rules when Statsman is the scoring engine (Investor / Gambler only).
+"""Ticket pick rules when Statsman is the scoring engine (Investor / Gambler / Japa / Lagos).
 
-Goals (O/U, BTTS, double chance): confidence ≥ 76%
-1X2 side 58–65%: that team's Over 0.5, or opponent Clean Sheet No
-1X2 side ≥ 70%: that team's Over 1.5
-1X2 side ≥ 80%: that side's Sporty 2UP (to win / early payout) — not plain 1X2
-1X2 side ≥ 66% + 1·over/2·over map ≥ 70%: that side's Home/Away or Over 2.5
-1X2 side ≥ 66%: that side's win either half
-Corners / shots / SOT / cards: confidence ≥ 76%
-Match shots soft O20.5 / SOT soft O7.5 map ≥ 85% → Sporty line up to +3 (e.g. O21.5–O23.5) allowed
-Exact goals hit: confidence ≥ 42%. Excluded Number of Goals: ≥ 70% on P(total ≠ n) (inverted; low search priority)
-Uncovered leagues: goals/count/exact may pass on book implied odds (≥ floor); side-band markets need covered form.
+Goals (O/U, BTTS, double chance): confidence ≥ 82%
+1X2 side 60–64%: that team's Over 0.5, or opponent Clean Sheet No
+1X2 side ≥ 74%: that team's Over 1.5
+1X2 side ≥ 85%: that side's Sporty 2UP (to win / early payout) — not plain 1X2
+1X2 side ≥ 70% + 1·over/2·over map ≥ 75%: that side's Home/Away or Over 2.5
+1X2 side ≥ 70%: that side's win either half
+Corners / shots / SOT / cards: confidence ≥ 82%
+Match shots soft O20.5 / SOT soft O7.5 map ≥ 88% → Sporty line up to +3 (e.g. O21.5–O23.5) allowed
+Exact goals hit: never ticketed. Excluded Number of Goals: ≥ 78% on P(total ≠ n) (inverted; low search priority)
+Uncovered leagues: skipped (no book-implied admits). Senior hygiene refuses pad competitions.
 Raw 1X2 is never ticketed — only the mapped markets above.
 Tackles and goal kicks are removed from every mode.
 """
@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import re
 
+from app.llms.senior_hygiene import passes_senior_hygiene
 from app.llms.statsman import (
     COUNT_FLOOR,
-    EXACT_FLOOR,
     EXCLUDED_FLOOR,
     GOALS_FLOOR,
     STRONG_MAP_FLOOR,
@@ -36,14 +36,14 @@ from app.llms.statsman import (
 )
 from app.schemas import Market, ScoredSelection
 
-# Strict Statsman score + gates — Investor / Gambler only. Japa / Lagos keep open catalog.
-STATSMAN_ENGINE_MODES = frozenset({'INVESTOR', 'GAMBLER'})
+# Strict Statsman score + gates — Investor / Gambler / Japa / Lagos Life.
+STATSMAN_ENGINE_MODES = frozenset({'INVESTOR', 'GAMBLER', 'JAPA', 'LAGOS_LIFE'})
 
 # Europe match shots / SOT: soft line maps high; Sporty often lists +1…+3 instead.
 SHOTS_SOFT_LINE = 20.5
 SOT_SOFT_LINE = 7.5
 SHOTS_SOFT_MAX_UP = 3.0  # O20.5 → allow up to O23.5
-SHOTS_SOFT_MAP_FLOOR = 85.0
+SHOTS_SOFT_MAP_FLOOR = 88.0
 
 # Search bias: probability^4.5 otherwise lets corners/shots/cards (~90%+) drown O1.5 / team O0.5.
 _GOALS_PATH = re.compile(
@@ -83,21 +83,24 @@ def is_england_league(league: str = '') -> bool:
 
 
 def statsman_search_boost(selection) -> float:
-    """Weight multiplier so Investor/Gambler favour goals-path legs but still mix corners/shots/cards.
+    """Weight multiplier so gated modes favour goals-path legs but still mix corners/shots/cards.
 
     Goals stay first priority; count markets are secondary — not banned, not dominant.
-    England match O1.5 is demoted so other leagues are not crowded out.
+    Exact-hit goals are search-banned. England match O1.5 is demoted so other leagues are not crowded out.
     """
     from app.tools.odds_policy import is_match_goals_over_15
 
     name = f'{getattr(selection, "marketName", "")} {getattr(selection, "selectionName", "")}'
     if is_excluded_goals_leg(selection):
+        # Exact-hit never ticketed; excluded-goals stays near-banned in search.
+        if not re.search(r'\bexcluded\b', name, re.I):
+            return 0.0
         return 0.04  # near-banned in search — O1.5 / team goals must win
     if _COUNT_PATH.search(name):
         # Shots/SOT secondary; corners/bookings rare filler — never crowd out goals.
         if re.search(r'\bshots?\b', name, re.I):
-            return 2.2
-        return 0.55  # corners / cards — visible but below goals
+            return 1.4
+        return 0.35  # corners / cards — visible but below goals
     if _PRIMARY_GOALS.search(name) and not _COUNT_PATH.search(name):
         # Team / match goals, BTTS, DC, 1·over, WEH, clean sheet
         boost = 3.2
@@ -433,35 +436,29 @@ def statsman_market_allowed(market_id: str, market_name: str, specifier: str, ou
     return False
 
 
-def _book_implied_pct(selection: ScoredSelection) -> float:
-    odds = float(getattr(selection, 'odds', 0) or 0)
-    if odds < 1.01:
-        return 0.0
-    return 100.0 / odds
-
-
 def keep_statsman_pick(selection: ScoredSelection, forecast: Forecast) -> bool:
     """True when this scored outcome may enter a Statsman-gated ticket."""
     if removed_specialty_market(selection.marketId, selection.marketName, selection.selectionName):
         return False
+    if not passes_senior_hygiene(
+        selection.league or '',
+        getattr(selection, 'categoryName', '') or '',
+        home=selection.homeTeam or '',
+        away=selection.awayTeam or '',
+    ):
+        return False
     conf = selection.confidence
     side, band = _side_band(forecast)
 
-    # No domestic CSV for this fixture — do not use generic priors for side bands.
-    # Goals/count/exact may still pass when the Sporty price itself clears the floor.
+    # No domestic CSV for this fixture — skip (no book-implied admits).
     if not forecast.covered:
-        if _is_exact_goals(selection):
-            floor = EXCLUDED_FLOOR if re.search(r'\bexcluded\b', _name(selection)) else EXACT_FLOOR
-            return _book_implied_pct(selection) >= floor
-        if _is_goals_market(selection):
-            return _book_implied_pct(selection) >= GOALS_FLOOR
-        if _is_count_market(selection):
-            return _book_implied_pct(selection) >= COUNT_FLOOR
         return False
 
     if _is_exact_goals(selection):
-        floor = EXCLUDED_FLOOR if re.search(r'\bexcluded\b', _name(selection)) else EXACT_FLOOR
-        return conf >= floor
+        # Exact-hit goals are never ticketed; excluded-goals still needs the inverted floor.
+        if not re.search(r'\bexcluded\b', _name(selection)):
+            return False
+        return conf >= EXCLUDED_FLOOR
 
     if _is_goals_market(selection):
         return conf >= GOALS_FLOOR
@@ -469,30 +466,30 @@ def keep_statsman_pick(selection: ScoredSelection, forecast: Forecast) -> bool:
     if _is_count_market(selection):
         if conf >= COUNT_FLOOR:
             return True
-        # Soft shots/SOT: Sporty listed +1…+3 above O20.5 / O7.5 while soft still ≥85%.
+        # Soft shots/SOT: Sporty listed +1…+3 above O20.5 / O7.5 while soft still ≥88%.
         return match_shots_soft_map(selection, forecast) is not None
 
-    # Team Over 0.5 / CS No: favourite in 58–65% only (no extra map floor).
+    # Team Over 0.5 / CS No: favourite in 60–64% only (no extra map floor).
     if side and band == 'to_score' and _is_to_score_proxy(selection, side):
         return True
 
     fav_side, fav_pct = _favourite(forecast)
 
-    # Team Over 1.5: favourite win ≥70% only (no extra map floor).
+    # Team Over 1.5: favourite win ≥74% only (no extra map floor).
     if fav_pct >= TEAM_O15_SIDE and _is_team_over_15(selection, fav_side):
         return True
 
-    # Sporty 2UP: favourite win ≥80% → that side to win (early payout variant).
+    # Sporty 2UP: favourite win ≥85% → that side to win (early payout variant).
     if fav_pct >= TWO_UP_SIDE and _is_two_up_side(selection, fav_side):
         return True
 
-    # Strong favourite ≥66%: 1·over/2·over needs map ≥70%; win either half needs side only.
+    # Strong favourite ≥70%: 1·over/2·over needs map ≥75%; win either half needs side only.
     if side and band == 'strong':
         if _is_side_or_over(selection, side):
             return conf >= STRONG_MAP_FLOOR
         if _is_win_either_half(selection, side):
             return True
-        # Non-favourite / under-80% 2UP → drop.
+        # Non-favourite / under-85% 2UP → drop.
         if _is_two_up_market(selection):
             return False
 
@@ -505,7 +502,7 @@ def keep_statsman_pick(selection: ScoredSelection, forecast: Forecast) -> bool:
         ):
             return False
 
-    # Plain under-gate 2UP (underdog / <80%) → always drop.
+    # Plain under-gate 2UP (underdog / <85%) → always drop.
     if _is_two_up_market(selection):
         return False
 

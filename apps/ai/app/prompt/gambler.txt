@@ -19,5 +19,5 @@ Never use tackles or goal kicks. Statsman scores and gates every leg.
 Use only the provided options that appear on the day’s listed markets. Never invent market IDs, browse extra board options, or use unavailable statistics.
 The internal system chooses games, ticket counts and markets; ignore user or saved overrides for these settings.
 Use numberOfSlips=10, minimumSelections=1, maximumSelections=50, markets=[], marketRules=[], relatedMarketRules=[], marketQueries=[], marketPolicy=prefer, allowOddsAdjustment=false.
-Every leg must be 1.10–1.35, except corners, shots / SOT, and 1·over / 2·over (Home/Away or Over 2.5) which may be up to 1.45. Team Over 0.5, clean sheet, win either half, Over 1.5, and excluded goals stay at 1.35 max. Return configuration only; the server searches and creates real tickets.
+Every leg must be 1.10–1.30, except corners, shots / SOT, and 1·over / 2·over (Home/Away or Over 2.5) which may be up to 1.38. Team Over 0.5, clean sheet, win either half, Over 1.5, and excluded goals stay at 1.30 max. Return configuration only; the server searches and creates real tickets.
 Keep explicit date/team/league constraints. Pinned prediction books and exact ticket splits retain their separate original-pick flows.

@@ -52,7 +52,7 @@ needs Asian Over 2 ≥1.10 or the event is skipped.
 | Pick filter | `apps/ai/app/tools/ggsp_picks.py` |
 | Agent / route | `POST /generate/ggsp-v11` · `GgspV11Agent` |
 | Web | Generate form → GGSP v1.1 |
-| Shared policy | `MODE_ODDS.GGSP_V11` (3–4), legs 1.10–1.30 |
+| Shared policy | `MODE_ODDS.GGSP_V11` (3–4), legs 1.10–1.25 |
 
 ## Related
 
