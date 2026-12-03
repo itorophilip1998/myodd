@@ -23,7 +23,7 @@ it('over 1.5 machine allows totals with the O1.5→O2.5 price rule and 1.25 leg 
   expect(systemConfig('OVER15_MACHINE')).toMatchObject({ riskMode: 'OVER15_MACHINE', numberOfSlips: 10, minimumOdds: 4, maximumOdds: 6 });
 });
 
-it('goals desk v2 allows O1.5 1.09–1.27 (for Asian switch), Asian Over 2, and O2.5 ≤1.60', () => {
+it('goals desk v2 allows O1.5 1.09–1.27 (for Asian switch), Asian Over 2, and O2.5 ≤1.50', () => {
   const ou = { marketId: '18', marketName: 'Over/Under', specifier: 'total=1.5', status: 'open', outcomes: [] };
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.18 }, 'GOALS_DESK_V2')).toBe(true);
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.09 }, 'GOALS_DESK_V2')).toBe(true);
@@ -32,8 +32,8 @@ it('goals desk v2 allows O1.5 1.09–1.27 (for Asian switch), Asian Over 2, and 
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.08 }, 'GOALS_DESK_V2')).toBe(false);
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.28 }, 'GOALS_DESK_V2')).toBe(false);
   expect(systemSelectionAllowed({ ...ou, specifier: 'total=2' }, { ...outcome, outcomeName: 'Over 2', odds: 1.22 }, 'GOALS_DESK_V2')).toBe(true);
-  expect(systemSelectionAllowed({ ...ou, specifier: 'total=2.5' }, { ...outcome, outcomeName: 'Over 2.5', odds: 1.55 }, 'GOALS_DESK_V2')).toBe(true);
-  expect(systemSelectionAllowed({ ...ou, specifier: 'total=2.5' }, { ...outcome, outcomeName: 'Over 2.5', odds: 1.61 }, 'GOALS_DESK_V2')).toBe(false);
+  expect(systemSelectionAllowed({ ...ou, specifier: 'total=2.5' }, { ...outcome, outcomeName: 'Over 2.5', odds: 1.50 }, 'GOALS_DESK_V2')).toBe(true);
+  expect(systemSelectionAllowed({ ...ou, specifier: 'total=2.5' }, { ...outcome, outcomeName: 'Over 2.5', odds: 1.51 }, 'GOALS_DESK_V2')).toBe(false);
   expect(systemConfig('GOALS_DESK_V2')).toMatchObject({ riskMode: 'GOALS_DESK_V2', numberOfSlips: 10, minimumOdds: 3, maximumOdds: 6 });
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.22 }, 'GGSP_V11')).toBe(true);
   expect(systemSelectionAllowed(ou, { ...outcome, outcomeName: 'Over 1.5', odds: 1.09 }, 'GGSP_V11')).toBe(true);

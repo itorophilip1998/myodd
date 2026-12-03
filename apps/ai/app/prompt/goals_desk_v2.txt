@@ -8,7 +8,7 @@ Eligibility: Zi Wei + Omikuji + Lenormand + Desk votes.
 Markets:
 1. If Over 1.5 is priced between 1.09 and 1.13 inclusive, take Asian Over 2 (total goals Over 2.0) instead — that pick still belongs on the Over 1.5 ticket lane.
 2. If Over 1.5 is priced between 1.14 and 1.27 inclusive, take Over 1.5.
-3. Over 2.5 when all-4 Yes and that price is at most 1.60 (and at least 1.10).
+3. Over 2.5 when all-4 Yes and that price is at most 1.50 (and at least 1.10).
 4. Prefer the Over 1.5 path (including the Asian Over 2 switch) over Over 2.5 on the same match.
 5. Never ticket raw 1X2, BTTS, corners, or other markets.
 

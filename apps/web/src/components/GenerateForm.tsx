@@ -30,8 +30,8 @@ const MODES = [
   { name: 'GGSP v1.1', key: 'GGSP_V11' as const, risk: 'Low risk · Chaldean CLEAN O1.5', detail: 'That day · thin +1/+2 · tickets 3–4 · Asian O2 on 1.09–1.12', icon: '⬡', tone: 'ggsp', recommended: false, termsHash: 'mode-ggsp-v11' },
   { name: 'Investor Mode', key: 'INVESTOR' as const, risk: 'Recommended · lower odds', detail: 'Mixed tickets 3–6 · legs ≤1.35 (corners/shots/1·over ≤1.45) · Statsman', icon: '◈', tone: 'investor', recommended: true, termsHash: 'mode-investor' },
   { name: 'Gambler Mode', key: 'GAMBLER' as const, risk: 'Medium risk', detail: 'Mixed tickets 6.1–20 · legs ≤1.35 (corners/shots/1·over ≤1.45) · Statsman', icon: '♧', tone: 'gambler', recommended: false, termsHash: 'mode-gambler' },
-  { name: 'Japa Mode', key: 'JAPA' as const, risk: 'High risk', detail: `Ticket 20.01–${MODE_ODDS.JAPA.maximum} · each game ≤2.00`, icon: '↗', tone: 'japa', recommended: false, termsHash: 'mode-japa' },
-  { name: 'Lagoslife Mode', key: 'LAGOS_LIFE' as const, risk: 'Super high risk', detail: 'Ticket 100+ · no maximum · each game ≤2.00', icon: 'ϟ', tone: 'lagos', recommended: false, termsHash: 'mode-lagos-life' },
+  { name: 'Japa Mode', key: 'JAPA' as const, risk: 'High risk', detail: `Ticket 20.01–${MODE_ODDS.JAPA.maximum} · each game ≤1.50`, icon: '↗', tone: 'japa', recommended: false, termsHash: 'mode-japa' },
+  { name: 'Lagoslife Mode', key: 'LAGOS_LIFE' as const, risk: 'Super high risk', detail: 'Ticket 100+ · no maximum · each game ≤1.50', icon: 'ϟ', tone: 'lagos', recommended: false, termsHash: 'mode-lagos-life' },
 ];
 
 const TICKET_CHOICES = Array.from({ length: MAX_TICKETS }, (_, i) => i + 1);
@@ -305,7 +305,7 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
       modeBand.key === 'OVER15_MACHINE'
         ? 'Over 1.5 Machine: Aries rising only. Prefer Over 1.5; if priced under 1.11 take Over 2.5. Use the selected match day or range (defaults to this week). Build up to 10 tickets at combined odds 4–6. Never reuse the same game on another ticket. Legs 1.10–1.25.'
         : modeBand.key === 'GOALS_DESK_V2'
-          ? 'Goals Desk v2: O1.5 needs ≥3 of 4 Yes plus Zi Wei + Omikuji + Lenormand Yes on O2.5 (pace), skips Omikuji 吉; O2.5 needs all-4 Yes (also skips 吉). If Over 1.5 is 1.09–1.13 take Asian Over 2 (same O1.5 ticket). If Over 1.5 is 1.14–1.27 take Over 1.5. Over 2.5 when all-4 Yes and ≤1.60. Never mix lanes. O1.5 tickets at 3–5; O2.5 at 4–6. Up to 10 tickets. Thin days pull in +1/+2 days.'
+          ? 'Goals Desk v2: O1.5 needs ≥3 of 4 Yes plus Zi Wei + Omikuji + Lenormand Yes on O2.5 (pace), skips Omikuji 吉; O2.5 needs all-4 Yes (also skips 吉). If Over 1.5 is 1.09–1.13 take Asian Over 2 (same O1.5 ticket). If Over 1.5 is 1.14–1.27 take Over 1.5. Over 2.5 when all-4 Yes and ≤1.50. Never mix lanes. O1.5 tickets at 3–5; O2.5 at 4–6. Up to 10 tickets. Thin days pull in +1/+2 days.'
           : modeBand.key === 'GGSP_V11'
             ? 'GGSP v1.1: Chaldean CLEAN roots 7–8 on home+away (Flashscore name aliases; skip toxic 54/62). HARD/SOFT league skips. Over 1.5, or Asian Over 2 when Over 1.5 is 1.09–1.12. Use the selected match day or range (defaults to that day; thin days pull in +1/+2). Build up to 10 tickets at combined odds 3–4. Never reuse the same game on another ticket. Legs 1.10–1.30.'
             : modeBand.key === 'INVESTOR'

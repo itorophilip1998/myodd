@@ -12,7 +12,7 @@ Over 1.5 path (same ticket lane, combined odds 3–5):
   - If Over 1.5 is priced 1.09–1.13 → book Asian Over 2 instead.
   - If Over 1.5 is priced above 1.13 up to 1.27 → book Over 1.5.
 Over 2.5 path (separate ticket lane, combined odds 4–6):
-  - Take when priced 1.10–1.60 and all 4 Yes.
+  - Take when priced 1.10–1.50 and all 4 Yes.
 
 Never mix the O1.5 lane (O1.5 + Asian O2) with Over 2.5 on the same ticket.
 One pick per match. Prefer the O1.5 path over O2.5.
@@ -37,7 +37,7 @@ O15_ASIAN_MIN = 1.09
 O15_ASIAN_MAX = 1.13
 O15_DIRECT_MIN = 1.14  # above the Asian window → take Over 1.5 as-is
 O25_MIN = 1.10
-O25_MAX = 1.60
+O25_MAX = 1.50
 ASIAN_LINE = 2.0
 ASIAN_LEG_MIN = 1.10
 O15_MIN_YES = 3

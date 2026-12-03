@@ -27,8 +27,8 @@ class GoalsDeskPolicyTests(unittest.TestCase):
         self.assertFalse(goals_desk_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.08))
         self.assertFalse(goals_desk_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.28))
         self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=2', 'Over 2', 1.22))
-        self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=2.5', 'Over 2.5', 1.55))
-        self.assertFalse(goals_desk_market_allowed('18', 'Over/Under', 'total=2.5', 'Over 2.5', 1.61))
+        self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=2.5', 'Over 2.5', 1.50))
+        self.assertFalse(goals_desk_market_allowed('18', 'Over/Under', 'total=2.5', 'Over 2.5', 1.51))
 
     def test_o15_allows_3_of_4_while_o25_needs_all4(self):
         four = {'zw': 'Yes', 'omi': 'Yes', 'len': 'Yes', 'book': 'Yes'}
@@ -120,19 +120,19 @@ class GoalsDeskPolicyTests(unittest.TestCase):
             self.assertEqual(apply_goals_desk_ticket_filter([make(3, 1.5, 1.11)]), [])
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_o25):
-            kept = apply_goals_desk_ticket_filter([make(4, 2.5, 1.55), make(4, 1.5, 1.30)])
+            kept = apply_goals_desk_ticket_filter([make(4, 2.5, 1.45), make(4, 1.5, 1.30)])
             self.assertEqual(len(kept), 1)
             self.assertEqual(kept[0].specifier, 'total=2.5')
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_o25_3):
             # O2.5 still requires all 4 Yes
-            self.assertEqual(apply_goals_desk_ticket_filter([make(9, 2.5, 1.55)]), [])
+            self.assertEqual(apply_goals_desk_ticket_filter([make(9, 2.5, 1.45)]), [])
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_o25):
             self.assertEqual(apply_goals_desk_ticket_filter([make(5, 2.5, 1.65)]), [])
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_o25_weak):
-            self.assertEqual(apply_goals_desk_ticket_filter([make(14, 2.5, 1.55)]), [])
+            self.assertEqual(apply_goals_desk_ticket_filter([make(14, 2.5, 1.45)]), [])
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_both):
             # Prefer O1.5 path when both qualify

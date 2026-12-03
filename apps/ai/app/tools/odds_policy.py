@@ -15,12 +15,12 @@ O15_LEG_ODDS_MAX = 1.27
 # Investor / Gambler default max is 1.35; see is_extended_leg_odds_market for 1.45.
 MODE_SELECTION_ODDS = {
     'OVER15_MACHINE': (MIN_SELECTION_ODDS, 1.25),
-    'GOALS_DESK_V2': (1.09, 1.60),  # 1.09 kept for O1.5→Asian O2 conversion
+    'GOALS_DESK_V2': (1.09, 1.50),  # 1.09 kept for O1.5→Asian O2 conversion
     'GGSP_V11': (1.09, 1.30),  # 1.09 kept for O1.5→Asian O2 conversion
     'INVESTOR': (MIN_SELECTION_ODDS, 1.35),
     'GAMBLER': (MIN_SELECTION_ODDS, 1.35),
-    'JAPA': (MIN_SELECTION_ODDS, 2.0),
-    'LAGOS_LIFE': (MIN_SELECTION_ODDS, 2.0),
+    'JAPA': (MIN_SELECTION_ODDS, 1.5),
+    'LAGOS_LIFE': (MIN_SELECTION_ODDS, 1.5),
 }
 
 
