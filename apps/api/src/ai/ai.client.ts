@@ -151,6 +151,7 @@ export class AiClient {
         GAMBLER: 'gambler',
         JAPA: 'japa',
         LAGOS_LIFE: 'lagos-life',
+        BASKETBALL: 'basketball',
       }[config.riskMode]
       : null;
     return this.validateGeneration(await this.post(route ? `/generate/${route}` : '/generate', { fixtures, config, originalSelections, expandedSearch }));

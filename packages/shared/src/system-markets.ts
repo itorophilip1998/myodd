@@ -1,7 +1,7 @@
 /** Fixed product options matched to real provider selections; no catalog/LLM discovery. */
 import type { BookmakerFixture, BookmakerMarket, BookmakerOutcome } from './types';
 import { registryForMode, statsmanEngineRegistry } from './market-registry';
-import { SPORTYBET_MARKET_IDS } from './enums';
+import { BASKETBALL_LISTING_MARKET_IDS, SPORTYBET_MARKET_IDS } from './enums';
 import { withinModeSelectionOdds } from './mode-policy';
 
 export const SYSTEM_LISTING_MARKET_IDS = [
@@ -70,6 +70,7 @@ export function listingMarketIdsForMode(mode?: string | null) {
   if (mode === 'GOALS_DESK_V2') return GOALS_DESK_LISTING_MARKET_IDS;
   if (mode === 'GGSP_V11') return GGSP_LISTING_MARKET_IDS;
   if (mode === 'INVESTOR' || mode === 'GAMBLER') return INVESTOR_LISTING_MARKET_IDS;
+  if (mode === 'BASKETBALL') return [...BASKETBALL_LISTING_MARKET_IDS];
   return SYSTEM_LISTING_MARKET_IDS;
 }
 

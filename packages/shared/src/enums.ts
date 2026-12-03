@@ -34,6 +34,12 @@ export enum JobStatus {
   FAILED = 'FAILED',
 }
 
+/** Sportradar / SportyBet sport IDs. */
+export const SPORTYBET_SPORT_IDS = {
+  FOOTBALL: 'sr:sport:1',
+  BASKETBALL: 'sr:sport:2',
+} as const;
+
 /** SportyBet market IDs we support in V1. System listing IDs are the provided Investor/Gambler options. */
 export const SPORTYBET_MARKET_IDS = {
   MATCH_RESULT: '1',
@@ -60,6 +66,25 @@ export const SPORTYBET_MARKET_IDS = {
   GOAL_KICKS_HOME: '900623',
   GOAL_KICKS_AWAY: '900624',
 } as const;
+
+/** Basketball listing markets (Winner / Handicap / Totals, overtime included). */
+export const SPORTYBET_BASKETBALL_MARKET_IDS = {
+  WINNER: '219',
+  HANDICAP: '223',
+  TOTAL: '225',
+} as const;
+
+export const BASKETBALL_LISTING_MARKET_IDS = [
+  SPORTYBET_BASKETBALL_MARKET_IDS.WINNER,
+  SPORTYBET_BASKETBALL_MARKET_IDS.HANDICAP,
+  SPORTYBET_BASKETBALL_MARKET_IDS.TOTAL,
+] as const;
+
+export function isBasketballMarketId(marketId?: string | null) {
+  return marketId === SPORTYBET_BASKETBALL_MARKET_IDS.WINNER
+    || marketId === SPORTYBET_BASKETBALL_MARKET_IDS.HANDICAP
+    || marketId === SPORTYBET_BASKETBALL_MARKET_IDS.TOTAL;
+}
 
 export const SUPPORTED_MARKET_LABELS: Record<SupportedMarket, string> = {
   [SupportedMarket.OTHER]: 'Other bookmaker market',

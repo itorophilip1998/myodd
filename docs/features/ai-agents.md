@@ -21,6 +21,7 @@ The AI service keeps the existing `api`, `agents`, `prompt`, `llms`, `memory`, a
 | `POST /generate/investor` | `InvestorAgent` | Statsman engine score + pick gates → constrained search/report; ticket odds 3–6, legs 1.10–1.35 (corners/shots/1·over/2·over ≤1.45). Plan: 3 near 3, 3 near 4, 2 near 5, 2 near 6. |
 | `POST /generate/gambler` | `GamblerAgent` | Same Statsman scoring/gates as Investor; mixed ticket odds 6.1–20, legs 1.10–1.35 (corners/shots/1·over/2·over ≤1.45). |
 | `POST /generate/japa` | `JapaAgent` | Statsman engine score + pick gates → constrained search/report; ticket odds 20.01–100, legs 1.10–1.50. |
+| `POST /generate/basketball` | `BasketballAgent` | Odds-implied basketball scorer → Winner/Handicap/Totals filter; ticket odds 3–6, legs 1.10–1.50. |
 | `POST /generate/lagos-life` | `LagosLifeAgent` | Statsman engine score + pick gates → constrained search/report; ticket odds from 100 with no default ceiling, legs 1.10–1.50. |
 | `POST /generate/prediction` | `PredictionAgent` | Shared scoring model plus accepted calibration; returns scored live-market selections without constructing tickets. |
 | `POST /tools/split` | Selected mode wrapper | Scoring → `tools/splitting.py`; partition available original picks exactly once, with no replacements or trend-driven generation. |

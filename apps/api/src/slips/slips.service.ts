@@ -288,9 +288,10 @@ export class SlipsService implements OnModuleInit {
     const original = input.bookingCode ? await this.bookmaker.getBooking(input.bookingCode, { fresh: true }) : null;
     if (input.bookingCode && original && !input.userId) await this.catalog.remember(input.bookingCode, 'private', undefined, original);
     const internalSystem = this.internalSystem(input);
+    const basketballMode = input.riskMode === 'BASKETBALL';
     const promptDay = promptMatchDay(input.instruction);
     let matchDay = matchDayKickoffWindow(input.matchDate ?? promptDay?.start, new Date(), input.matchDateEnd ?? promptDay?.end);
-    let systemSnapshot = internalSystem
+    let systemSnapshot = (internalSystem || basketballMode)
       ? await this.systemFixtures.load(matchDay, detail => this.stage(input, 'READING', detail), input.riskMode)
       : null;
     if (internalSystem && (input.riskMode === 'GOALS_DESK_V2' || input.riskMode === 'GGSP_V11') && systemSnapshot) {
@@ -515,14 +516,14 @@ export class SlipsService implements OnModuleInit {
     };
   }
 
-  private async upcomingFixtures(matchDay = matchDayKickoffWindow(), onProgress?: (detail: string) => Promise<unknown>) {
+  private async upcomingFixtures(matchDay = matchDayKickoffWindow(), onProgress?: (detail: string) => Promise<unknown>, options?: { sportId?: string; marketIds?: string[] }) {
     const hoursUntilEnd = Math.max(1, Math.ceil((new Date(matchDay.kickoffBefore).getTime() - Date.now()) / 3600000));
     const timelineHours = Math.min(168, Math.max(24, hoursUntilEnd + 6));
     const pageSize = 100;
     const listed = [];
     for (let pageNum = 1; pageNum <= 20; pageNum += 1) {
       if (onProgress) await onProgress(`Loading games, page ${pageNum}`);
-      const page = await this.bookmaker.getFixtures({ timelineHours, pageSize, pageNum, todayGames: false, marketIds: LISTING_MARKET_IDS });
+      const page = await this.bookmaker.getFixtures({ timelineHours, pageSize, pageNum, todayGames: false, marketIds: options?.marketIds ?? LISTING_MARKET_IDS, sportId: options?.sportId });
       listed.push(...page);
       if (page.length < pageSize) break;
     }

@@ -13,6 +13,14 @@ export const PREDICTION_MARKETS = [
 ] as const;
 export type PredictionMarket = typeof PREDICTION_MARKETS[number]['value'];
 
+export const BASKETBALL_PREDICTION_MARKETS = [
+  { value: 'all', label: 'None · all markets' },
+  { value: 'winner', label: 'Winner (incl. OT)' },
+  { value: 'handicap', label: 'Handicap (incl. OT)' },
+  { value: 'total', label: 'Total points' },
+] as const;
+export type BasketballPredictionMarket = typeof BASKETBALL_PREDICTION_MARKETS[number]['value'];
+
 /** Match the bookmaker's actual market and outcome, never replace a requested type. */
 export function matchesPredictionMarket(p: { marketId: string; marketName?: string; selectionName?: string }, type: PredictionMarket): boolean {
   const market = (p.marketName ?? '').toLowerCase();
@@ -31,5 +39,18 @@ export function matchesPredictionMarket(p: { marketId: string; marketName?: stri
     case 'chance': return p.marketId === '10' || /double chance/.test(market);
     case 'handicap': return /handicap/.test(market) && !corners && !cards;
     case 'score': return /correct score/.test(market) && !corners && !cards;
+  }
+}
+
+export function matchesBasketballPredictionMarket(
+  p: { marketId: string; marketName?: string; selectionName?: string },
+  type: BasketballPredictionMarket,
+): boolean {
+  const market = (p.marketName ?? '').toLowerCase();
+  switch (type) {
+    case 'all': return true;
+    case 'winner': return p.marketId === '219' || /winner/.test(market);
+    case 'handicap': return p.marketId === '223' || /handicap/.test(market);
+    case 'total': return p.marketId === '225' || /over\/?under|total/.test(market);
   }
 }
