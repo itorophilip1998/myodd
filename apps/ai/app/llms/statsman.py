@@ -20,20 +20,21 @@ from app.llms.national_tournaments import is_friendly, is_national_team_tourname
 HA = 40.0
 HALF_LIFE = 21.0
 SHRINK = 8.0
-GOALS_FLOOR = 82.0
-COUNT_FLOOR = 82.0
+# Volume-friendly floors: still above the old 76% book for goals, soft enough to fill ~10 tickets.
+GOALS_FLOOR = 76.0
+COUNT_FLOOR = 76.0
 EXACT_FLOOR = 42.0  # Exact-hit lines are no longer ticketed; kept for scoring only.
 # Excluded Number of Goals pays when total ≠ n (inverted).
-EXCLUDED_FLOOR = 78.0
-TO_SCORE_LO = 60.0
-TO_SCORE_HI = 64.0
-STRONG_SIDE = 70.0
+EXCLUDED_FLOOR = 72.0
+TO_SCORE_LO = 55.0
+TO_SCORE_HI = 68.0
+STRONG_SIDE = 65.0
 # 1·over / 2·over map floor (WEH only needs strong side; team O0.5 only needs to-score band).
-STRONG_MAP_FLOOR = 75.0
-# Team Over 1.5: favourite win ≥74% (side only — no extra map floor).
-TEAM_O15_SIDE = 74.0
-# Sporty 2UP (team to win / early payout): favourite win ≥85%.
-TWO_UP_SIDE = 85.0
+STRONG_MAP_FLOOR = 70.0
+# Team Over 1.5: favourite win ≥70% (side only — no extra map floor).
+TEAM_O15_SIDE = 70.0
+# Sporty 2UP (team to win / early payout): favourite win ≥80%.
+TWO_UP_SIDE = 80.0
 
 # Display league / path fragment → CSV filename under data dir (full match stats).
 LEAGUE_FILES = {

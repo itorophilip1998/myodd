@@ -26,6 +26,11 @@ const GOALS_DESK_MIN_GAMES = 20;
  * after the cipher, so widen sooner than Goals Desk.
  */
 const GGSP_MIN_GAMES = 40;
+/** Investor / Gambler / Over 1.5 / Basketball — enough unique games for up to ~10 tickets. */
+/** Auto-widen when the loaded slate is thinner than this (Statsman still drops uncovered leagues). */
+const SYSTEM_MIN_GAMES = 100;
+/** Lagos / Japa burn many games per ticket — keep widening until the slate is deep. */
+const HIGH_ODDS_MIN_GAMES = 160;
 
 export interface GenerateRequest {
   userId?: string;
@@ -289,12 +294,22 @@ export class SlipsService implements OnModuleInit {
     if (input.bookingCode && original && !input.userId) await this.catalog.remember(input.bookingCode, 'private', undefined, original);
     const internalSystem = this.internalSystem(input);
     const basketballMode = input.riskMode === 'BASKETBALL';
+    const statsmanFixtureMode = input.riskMode === 'JAPA' || input.riskMode === 'LAGOS_LIFE';
     const promptDay = promptMatchDay(input.instruction);
     let matchDay = matchDayKickoffWindow(input.matchDate ?? promptDay?.start, new Date(), input.matchDateEnd ?? promptDay?.end);
-    let systemSnapshot = (internalSystem || basketballMode)
+    let systemSnapshot = (internalSystem || basketballMode || statsmanFixtureMode)
       ? await this.systemFixtures.load(matchDay, detail => this.stage(input, 'READING', detail), input.riskMode)
       : null;
-    if (internalSystem && (input.riskMode === 'GOALS_DESK_V2' || input.riskMode === 'GGSP_V11') && systemSnapshot) {
+    if (systemSnapshot && (
+      input.riskMode === 'GOALS_DESK_V2'
+      || input.riskMode === 'GGSP_V11'
+      || input.riskMode === 'OVER15_MACHINE'
+      || input.riskMode === 'INVESTOR'
+      || input.riskMode === 'GAMBLER'
+      || input.riskMode === 'BASKETBALL'
+      || input.riskMode === 'JAPA'
+      || input.riskMode === 'LAGOS_LIFE'
+    )) {
       const widened = await this.widenThinDayWindow(
         matchDay,
         systemSnapshot,
@@ -479,25 +494,48 @@ export class SlipsService implements OnModuleInit {
   }
 
   /**
-   * Goals Desk / GGSP default to one calendar day. When that day alone is too thin for up to 10
+   * System modes default to one calendar day. When that day alone is too thin for up to 10
    * tickets, widen through the next day, then the next two days (shared match-day max still applies).
    * Multi-day ranges the user already chose are left alone.
    */
   private async widenThinDayWindow(
     matchDay: MatchDayWindow,
     snapshot: SystemFixtureSnapshot,
-    mode: 'GOALS_DESK_V2' | 'GGSP_V11',
+    mode: NonNullable<GenerateRequest['riskMode']>,
     onProgress?: (detail: string) => Promise<unknown>,
   ): Promise<{ matchDay: MatchDayWindow; snapshot: SystemFixtureSnapshot }> {
-    const minGames = mode === 'GGSP_V11' ? GGSP_MIN_GAMES : GOALS_DESK_MIN_GAMES;
-    const label = mode === 'GGSP_V11' ? 'GGSP' : 'Goals Desk';
+    const highOdds = mode === 'JAPA' || mode === 'LAGOS_LIFE';
+    const minGames = mode === 'GGSP_V11'
+      ? GGSP_MIN_GAMES
+      : mode === 'GOALS_DESK_V2'
+        ? GOALS_DESK_MIN_GAMES
+        : highOdds
+          ? HIGH_ODDS_MIN_GAMES
+          : SYSTEM_MIN_GAMES;
+    const label = mode === 'GGSP_V11'
+      ? 'GGSP'
+      : mode === 'GOALS_DESK_V2'
+        ? 'Goals Desk'
+        : mode === 'OVER15_MACHINE'
+          ? 'Over 1.5 Machine'
+          : mode === 'BASKETBALL'
+            ? 'Basketball'
+            : mode === 'GAMBLER'
+              ? 'Gambler'
+              : mode === 'JAPA'
+                ? 'Japa'
+                : mode === 'LAGOS_LIFE'
+                  ? 'Lagos Life'
+                  : 'Investor';
     if (matchDay.matchDate !== matchDay.matchDateEnd || snapshot.fixtures.length >= minGames) {
       return { matchDay, snapshot };
     }
     const start = matchDay.matchDate;
     let current = matchDay;
     let currentSnapshot = snapshot;
-    for (const extra of [1, 2] as const) {
+    // Lagos / Japa: pull through +3 days when a single day cannot feed 10 long tickets.
+    const extras = highOdds ? ([1, 2, 3] as const) : ([1, 2] as const);
+    for (const extra of extras) {
       if (currentSnapshot.fixtures.length >= minGames) break;
       const widened = matchDayKickoffWindow(start, new Date(), addLagosDays(start, extra));
       if (widened.matchDateEnd === current.matchDateEnd && widened.kickoffBefore === current.kickoffBefore) break;

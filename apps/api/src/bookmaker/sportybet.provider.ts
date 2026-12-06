@@ -28,7 +28,7 @@ const DEFAULT_MARKETS = [
 export class SportyBetProvider implements BookmakerProvider {
   constructor(private readonly client: SportyBetClient) {}
 
-  async getLiveFixtures(sportId = SPORTYBET_SPORT_IDS.FOOTBALL): Promise<LiveFixture[]> {
+  async getLiveFixtures(sportId: string = SPORTYBET_SPORT_IDS.FOOTBALL): Promise<LiveFixture[]> {
     const region = this.client.regionCode;
     const sport = encodeURIComponent(sportId || SPORTYBET_SPORT_IDS.FOOTBALL);
     const data = await this.client.get<Parameters<typeof mapLiveFixtures>[0]>(

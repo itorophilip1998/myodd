@@ -1,14 +1,14 @@
 """Ticket pick rules when Statsman is the scoring engine (Investor / Gambler / Japa / Lagos).
 
-Goals (O/U, BTTS, double chance): confidence ≥ 82%
-1X2 side 60–64%: that team's Over 0.5, or opponent Clean Sheet No
-1X2 side ≥ 74%: that team's Over 1.5
-1X2 side ≥ 85%: that side's Sporty 2UP (to win / early payout) — not plain 1X2
-1X2 side ≥ 70% + 1·over/2·over map ≥ 75%: that side's Home/Away or Over 2.5
-1X2 side ≥ 70%: that side's win either half
-Corners / shots / SOT / cards: confidence ≥ 82%
-Match shots soft O20.5 / SOT soft O7.5 map ≥ 88% → Sporty line up to +3 (e.g. O21.5–O23.5) allowed
-Exact goals hit: never ticketed. Excluded Number of Goals: ≥ 78% on P(total ≠ n) (inverted; low search priority)
+Goals (O/U, BTTS, double chance): confidence ≥ 76%
+1X2 side 55–68%: that team's Over 0.5, or opponent Clean Sheet No
+1X2 side ≥ 70%: that team's Over 1.5
+1X2 side ≥ 80%: that side's Sporty 2UP (to win / early payout) — not plain 1X2
+1X2 side ≥ 65% + 1·over/2·over map ≥ 70%: that side's Home/Away or Over 2.5
+1X2 side ≥ 65%: that side's win either half
+Corners / shots / SOT / cards: confidence ≥ 76%
+Match shots soft O20.5 / SOT soft O7.5 map ≥ 84% → Sporty line up to +3 (e.g. O21.5–O23.5) allowed
+Exact goals hit: never ticketed. Excluded Number of Goals: ≥ 72% on P(total ≠ n) (inverted; low search priority)
 Uncovered leagues: skipped (no book-implied admits). Senior hygiene refuses pad competitions.
 Raw 1X2 is never ticketed — only the mapped markets above.
 Tackles and goal kicks are removed from every mode.
@@ -43,7 +43,7 @@ STATSMAN_ENGINE_MODES = frozenset({'INVESTOR', 'GAMBLER', 'JAPA', 'LAGOS_LIFE'})
 SHOTS_SOFT_LINE = 20.5
 SOT_SOFT_LINE = 7.5
 SHOTS_SOFT_MAX_UP = 3.0  # O20.5 → allow up to O23.5
-SHOTS_SOFT_MAP_FLOOR = 88.0
+SHOTS_SOFT_MAP_FLOOR = 84.0
 
 # Search bias: probability^4.5 otherwise lets corners/shots/cards (~90%+) drown O1.5 / team O0.5.
 _GOALS_PATH = re.compile(
@@ -466,24 +466,24 @@ def keep_statsman_pick(selection: ScoredSelection, forecast: Forecast) -> bool:
     if _is_count_market(selection):
         if conf >= COUNT_FLOOR:
             return True
-        # Soft shots/SOT: Sporty listed +1…+3 above O20.5 / O7.5 while soft still ≥88%.
+        # Soft shots/SOT: Sporty listed +1…+3 above O20.5 / O7.5 while soft still ≥84%.
         return match_shots_soft_map(selection, forecast) is not None
 
-    # Team Over 0.5 / CS No: favourite in 60–64% only (no extra map floor).
+    # Team Over 0.5 / CS No: favourite in 55–68% only (no extra map floor).
     if side and band == 'to_score' and _is_to_score_proxy(selection, side):
         return True
 
     fav_side, fav_pct = _favourite(forecast)
 
-    # Team Over 1.5: favourite win ≥74% only (no extra map floor).
+    # Team Over 1.5: favourite win ≥70% only (no extra map floor).
     if fav_pct >= TEAM_O15_SIDE and _is_team_over_15(selection, fav_side):
         return True
 
-    # Sporty 2UP: favourite win ≥85% → that side to win (early payout variant).
+    # Sporty 2UP: favourite win ≥80% → that side to win (early payout variant).
     if fav_pct >= TWO_UP_SIDE and _is_two_up_side(selection, fav_side):
         return True
 
-    # Strong favourite ≥70%: 1·over/2·over needs map ≥75%; win either half needs side only.
+    # Strong favourite ≥65%: 1·over/2·over needs map ≥70%; win either half needs side only.
     if side and band == 'strong':
         if _is_side_or_over(selection, side):
             return conf >= STRONG_MAP_FLOOR

@@ -154,7 +154,7 @@ class StatsmanPickTests(unittest.TestCase):
         from app.tools.statsman_picks import STATSMAN_ENGINE_MODES
         self.assertEqual(STATSMAN_ENGINE_MODES, frozenset({'INVESTOR', 'GAMBLER', 'JAPA', 'LAGOS_LIFE'}))
 
-    def test_goals_require_82(self):
+    def test_goals_require_78(self):
         fc = Forecast(
             ph=.7, pd=.15, pa=.15, lam=2, mu=1, o15=.9, o25=.8, btts=.6,
             home_scores=.85, away_scores=.7, home_or_o25=.9, away_or_o25=.7,
@@ -162,8 +162,8 @@ class StatsmanPickTests(unittest.TestCase):
             corners_lam=5, corners_mu=4, shots_lam=12, shots_mu=10, sot_lam=4, sot_mu=3,
             league_key='premier league', covered=True,
         )
-        self.assertTrue(keep_statsman_pick(selection(confidence=85), fc))
-        self.assertFalse(keep_statsman_pick(selection(confidence=80), fc))
+        self.assertTrue(keep_statsman_pick(selection(confidence=80), fc))
+        self.assertFalse(keep_statsman_pick(selection(confidence=75), fc))
 
     def test_uncovered_fixtures_are_skipped(self):
         fc = Forecast(
@@ -202,7 +202,7 @@ class StatsmanPickTests(unittest.TestCase):
         )
         self.assertTrue(keep_statsman_pick(over05, fc))
         self.assertTrue(keep_statsman_pick(cs_no, fc))
-        # Team O0.5 only needs the 60–64% favourite band — no map confidence floor.
+        # Team O0.5 only needs the 55–68% favourite band — no map confidence floor.
         soft = selection(
             marketId='19', marketName='Home team total goals', selectionName='Over 0.5',
             specifier='total=0.5', supportedMarket=Market.OTHER, confidence=50, probability=.50,
@@ -295,7 +295,7 @@ class StatsmanPickTests(unittest.TestCase):
             Fix(), Mkt('GAIS or Over 2.5', '', '82'), Out('Yes', 1.40), Market.OTHER)
         self.assertAlmostEqual(or_over, fc.away_or_o25, places=3)
 
-    def test_two_up_needs_favourite_85(self):
+    def test_two_up_needs_favourite_82(self):
         heavy = Forecast(
             ph=.86, pd=.09, pa=.05, lam=2.1, mu=0.7, o15=.9, o25=.65, btts=.5,
             home_scores=.9, away_scores=.5, home_or_o25=.92, away_or_o25=.45,
@@ -327,11 +327,11 @@ class StatsmanPickTests(unittest.TestCase):
         self.assertFalse(statsman_market_allowed('1', '1X2', '', 'Home'))
         self.assertTrue(keep_statsman_pick(home_2up, heavy))
         self.assertFalse(keep_statsman_pick(away_2up, heavy))
-        self.assertFalse(keep_statsman_pick(home_2up, mid))  # 72% < 85%
+        self.assertFalse(keep_statsman_pick(home_2up, mid))  # 72% < 80%
         self.assertFalse(keep_statsman_pick(plain, heavy))
 
     def test_shots_soft_line_allows_nearby_sporty_overs(self):
-        """When soft O20.5 / O7.5 maps ≥88%, Sporty O21.5–O23.5 (SOT +1…+3) may pass."""
+        """When soft O20.5 / O7.5 maps ≥84%, Sporty O21.5–O23.5 (SOT +1…+3) may pass."""
         fc = Forecast(
             ph=.55, pd=.25, pa=.2, lam=1.6, mu=1.2, o15=.78, o25=.5, btts=.55,
             home_scores=.8, away_scores=.7, home_or_o25=.75, away_or_o25=.6,
@@ -342,7 +342,7 @@ class StatsmanPickTests(unittest.TestCase):
             league_key='premier league', covered=True,
         )
         soft = over_prob(fc.shots_lam + fc.shots_mu, 20.5) * 100
-        self.assertGreaterEqual(soft, 88.0)
+        self.assertGreaterEqual(soft, 84.0)
         near = selection(
             marketId='200', marketName='Total shots', selectionName='Over 22.5',
             specifier='total=22.5', supportedMarket=Market.OTHER,
@@ -356,7 +356,7 @@ class StatsmanPickTests(unittest.TestCase):
         )
         self.assertFalse(keep_statsman_pick(too_far, fc))
         sot_soft = over_prob(fc.sot_lam + fc.sot_mu, 7.5) * 100
-        self.assertGreaterEqual(sot_soft, 88.0)
+        self.assertGreaterEqual(sot_soft, 84.0)
         sot_near = selection(
             marketId='201', marketName='Total shots on target', selectionName='Over 9.5',
             specifier='total=9.5', supportedMarket=Market.OTHER,
@@ -364,7 +364,7 @@ class StatsmanPickTests(unittest.TestCase):
         )
         self.assertTrue(keep_statsman_pick(sot_near, fc))
 
-    def test_team_over_15_needs_favourite_74(self):
+    def test_team_over_15_needs_favourite_72(self):
         heavy = Forecast(
             ph=.75, pd=.15, pa=.10, lam=1.9, mu=0.9, o15=.88, o25=.62, btts=.55,
             home_scores=.88, away_scores=.58, home_or_o25=.9, away_or_o25=.5,
@@ -387,15 +387,15 @@ class StatsmanPickTests(unittest.TestCase):
             marketId='20', marketName='Away team total goals', selectionName='Over 1.5',
             specifier='total=1.5', supportedMarket=Market.OTHER, confidence=80, probability=.80,
         )
-        # Favourite ≥74% unlocks that side's team O1.5 (no map floor).
+        # Favourite ≥70% unlocks that side's team O1.5 (no map floor).
         self.assertTrue(keep_statsman_pick(home_o15, heavy))
         self.assertFalse(keep_statsman_pick(away_o15, heavy))
-        # Strong but under 74% — team O1.5 still blocked.
+        # Strong but under 70% — team O1.5 still blocked.
         self.assertFalse(keep_statsman_pick(home_o15, mid))
-        # Match O1.5 stays on the goals ≥82% path.
+        # Match O1.5 stays on the goals ≥76% path.
         match_o15 = selection(
             marketId='18', marketName='Over/Under', selectionName='Over 1.5',
-            specifier='total=1.5', supportedMarket=Market.OVER_1_5, confidence=85, probability=.85,
+            specifier='total=1.5', supportedMarket=Market.OVER_1_5, confidence=80, probability=.80,
         )
         self.assertTrue(keep_statsman_pick(match_o15, mid))
 
@@ -412,15 +412,15 @@ class StatsmanPickTests(unittest.TestCase):
             specifier='', supportedMarket=Market.OTHER, confidence=88, probability=.88,
         )
         self.assertTrue(keep_statsman_pick(pick, fc))
-        # 1·over map floor is 75% (not 82%).
+        # 1·over map floor is 70%.
         mid = selection(
             marketId='x', marketName='Home or Over 2.5', selectionName='Yes',
-            specifier='', supportedMarket=Market.OTHER, confidence=76, probability=.76,
+            specifier='', supportedMarket=Market.OTHER, confidence=71, probability=.71,
         )
         self.assertTrue(keep_statsman_pick(mid, fc))
         under = selection(
             marketId='x', marketName='Home or Over 2.5', selectionName='Yes',
-            specifier='', supportedMarket=Market.OTHER, confidence=71, probability=.71,
+            specifier='', supportedMarket=Market.OTHER, confidence=69, probability=.69,
         )
         self.assertFalse(keep_statsman_pick(under, fc))
         soft = selection(
@@ -464,14 +464,14 @@ class StatsmanPickTests(unittest.TestCase):
         self.assertTrue(removed_specialty_market('900622', 'Total goal kicks', 'Over 15.5'))
         self.assertTrue(removed_specialty_market('900614', 'Total tackles', 'Over 20.5'))
         self.assertFalse(statsman_market_allowed('900622', 'Total goal kicks', 'total=15.5', 'Over 15.5'))
-        # Excluded pays on miss — floor 78% (exact-hit never ticketed).
+        # Excluded pays on miss — floor 72% (exact-hit never ticketed).
         self.assertFalse(keep_statsman_pick(selection(
             marketId='450004', marketName='Excluded Goals', selectionName='2',
-            supportedMarket=Market.OTHER, confidence=75, probability=.75,
+            supportedMarket=Market.OTHER, confidence=70, probability=.70,
         ), fc))
         self.assertTrue(keep_statsman_pick(selection(
             marketId='450004', marketName='Excluded Goals', selectionName='2',
-            supportedMarket=Market.OTHER, confidence=80, probability=.80,
+            supportedMarket=Market.OTHER, confidence=73, probability=.73,
         ), fc))
 
     def test_filter_uncovered_skips_all(self):
