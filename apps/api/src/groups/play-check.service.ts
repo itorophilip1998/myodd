@@ -18,6 +18,8 @@ import { decideLegPlayStatus, isDoneLeg, isDoneSlip, matchPhase, type LegMatchPh
 import { FootballResultsService, type MatchEvidence } from './football-results.service';
 import { BasketballResultsService } from './basketball-results.service';
 import type { MatchEvidence as BasketballMatchEvidence } from './basketball-results.service';
+
+type AnyMatchEvidence = MatchEvidence | BasketballMatchEvidence;
 import { BbcResultsService } from './bbc-results.service';
 import { observation, type ForecastLeg } from '../learning/observation';
 import { settlementFromScore } from './score-settlement';
@@ -125,7 +127,7 @@ export class PlayCheckService {
     const results: SelectionSettlement[] = [];
     const updates: Prisma.PrismaPromise<unknown>[] = [this.prisma.$queryRaw`SELECT g.id FROM slip_groups g JOIN generated_slips t ON t.group_id = g.id WHERE t.id = ${slipId} FOR UPDATE OF g`];
     const checkedAt = new Date();
-    const matchEvidence: Array<{ selectionId: string; evidence: MatchEvidence }> = [];
+    const matchEvidence: Array<{ selectionId: string; evidence: AnyMatchEvidence }> = [];
     const cuts: Array<{ homeTeam: string; awayTeam: string; league: string; marketName: string;
       selectionName: string; score: string | null; playNote: string | null }> = [];
 

@@ -168,6 +168,23 @@ class LagoslifeUnlimitedTests(unittest.TestCase):
         candidate = generate_report(pool, config, [])['candidates'][0]
         self.assertGreater(candidate['totalOdds'], 5_000_000)
 
+    def test_packs_ten_lagos_tickets_from_a_deep_slate(self):
+        """Greedy high-odds packing must fill 10 tickets when enough games exist."""
+        from app.schemas import Market
+        config = parse_rules('Lagoslife Mode')
+        config.numberOfSlips = 10
+        # 10 tickets × ~21 legs at 1.25 ≈ 100+ odds each needs ~210 unique games.
+        pool = [selection(
+            event, odds=1.25, probability=.72, market='18', marketName='Over/Under',
+            selectionName='Over 1.5', supported=Market.OVER_1_5,
+        ) for event in range(240)]
+        report = generate_report(pool, config, [])
+        self.assertEqual(len(report['candidates']), 10)
+        self.assertTrue(all(c['totalOdds'] >= 100 for c in report['candidates']))
+        keys = [(s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '')
+                for c in report['candidates'] for s in c['selections']]
+        self.assertEqual(len(keys), len(set(keys)))
+
 class SystemOddsMixTests(unittest.TestCase):
     def test_gambler_covers_the_full_band_without_repeating_picks(self):
         import random

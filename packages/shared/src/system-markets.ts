@@ -69,13 +69,16 @@ export function listingMarketIdsForMode(mode?: string | null) {
   if (mode === 'OVER15_MACHINE') return OVER15_LISTING_MARKET_IDS;
   if (mode === 'GOALS_DESK_V2') return GOALS_DESK_LISTING_MARKET_IDS;
   if (mode === 'GGSP_V11') return GGSP_LISTING_MARKET_IDS;
-  if (mode === 'INVESTOR' || mode === 'GAMBLER') return INVESTOR_LISTING_MARKET_IDS;
+  if (mode === 'INVESTOR' || mode === 'GAMBLER' || mode === 'JAPA' || mode === 'LAGOS_LIFE') {
+    return INVESTOR_LISTING_MARKET_IDS;
+  }
   if (mode === 'BASKETBALL') return [...BASKETBALL_LISTING_MARKET_IDS];
   return SYSTEM_LISTING_MARKET_IDS;
 }
 
-function withinInvestorLegBand(odds: number, market: BookmakerMarket, outcome: BookmakerOutcome) {
-  return withinModeSelectionOdds(odds, 'INVESTOR', market.marketName, outcome.outcomeName);
+function withinStatsmanLegBand(odds: number, mode: string, market: BookmakerMarket, outcome: BookmakerOutcome) {
+  const bandMode = mode === 'GAMBLER' || mode === 'JAPA' || mode === 'LAGOS_LIFE' ? mode : 'INVESTOR';
+  return withinModeSelectionOdds(odds, bandMode, market.marketName, outcome.outcomeName);
 }
 
 function withinOver15LegBand(odds: number) {
@@ -138,9 +141,9 @@ export function systemSelectionAllowed(market: BookmakerMarket, outcome: Bookmak
   if (mode === 'OVER15_MACHINE') return over15SelectionAllowed(market, outcome);
   if (mode === 'GOALS_DESK_V2') return goalsDeskSelectionAllowed(market, outcome);
   if (mode === 'GGSP_V11') return ggspSelectionAllowed(market, outcome);
-  if (!withinInvestorLegBand(outcome.odds, market, outcome)) return false;
-  // Investor / Gambler: exclusive list OR Statsman engine ticket markets.
-  if (mode === 'INVESTOR' || mode === 'GAMBLER') {
+  // Investor / Gambler / Japa / Lagos: exclusive list OR Statsman engine ticket markets.
+  if (mode === 'INVESTOR' || mode === 'GAMBLER' || mode === 'JAPA' || mode === 'LAGOS_LIFE') {
+    if (!withinStatsmanLegBand(outcome.odds, mode, market, outcome)) return false;
     if (/half|minute|period|player|handicap|winner|1x2/i.test(market.marketName) && !/either half|or over|to score|2\s*up/i.test(market.marketName)) {
       return false;
     }
@@ -161,6 +164,7 @@ export function systemSelectionAllowed(market: BookmakerMarket, outcome: Bookmak
         && item.outcome.test(outcome.outcomeName.trim());
     });
   }
+  if (!withinStatsmanLegBand(outcome.odds, 'INVESTOR', market, outcome)) return false;
   if (/half|minute|period|player|handicap|winner|1x2|\bor\b|&|\band\b/i.test(market.marketName)) return false;
   return investorDefinitions.some(item => {
     const ids = item.providerMarketIds ?? (item.providerMarketId ? [item.providerMarketId] : []);

@@ -140,7 +140,7 @@ class ModeAgent:
             config = config.model_copy(update={
                 'unhandledRequests': [
                     *config.unhandledRequests,
-                    f'Statsman pick gates kept {len(pool)} of {before} scored outcomes (senior hygiene; goals/DC≥82%; team O0.5 at 60–64% fav; team O1.5 at ≥74% fav; 2UP at ≥85% fav; 1·over at ≥70% fav + map≥75%; WEH at ≥70% fav; corners/shots/cards≥82%; excluded≠n ≥78% on P(miss); exact-hit banned; uncovered leagues skipped).',
+                    f'Statsman pick gates kept {len(pool)} of {before} scored outcomes (senior hygiene; goals/DC≥76%; team O0.5 at 55–68% fav; team O1.5 at ≥70% fav; 2UP at ≥80% fav; 1·over at ≥65% fav + map≥70%; WEH at ≥65% fav; corners/shots/cards≥76%; excluded≠n ≥72% on P(miss); exact-hit banned; uncovered leagues skipped).',
                 ],
             })
         report = await loop.run_in_executor(runtime.executor, generate_report, pool, config, body.originalSelections, body.expandedSearch)

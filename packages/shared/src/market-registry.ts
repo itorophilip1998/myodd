@@ -66,8 +66,8 @@ export function registryForMode(mode?: string | null) {
   if (mode === 'BASKETBALL') {
     return MARKET_REGISTRY.filter(item => item.basketballOnly);
   }
-  // Investor / Gambler: exclusive list + Statsman engine ticket markets (no tackles / goal kicks).
-  if (mode === 'INVESTOR' || mode === 'GAMBLER') {
+  // Investor / Gambler / Japa / Lagos: exclusive list + Statsman engine ticket markets (no tackles / goal kicks).
+  if (mode === 'INVESTOR' || mode === 'GAMBLER' || mode === 'JAPA' || mode === 'LAGOS_LIFE') {
     return MARKET_REGISTRY.filter(item =>
       !item.basketballOnly
       && !/^(?:goalkicks\.|tackles\.)/.test(item.id)

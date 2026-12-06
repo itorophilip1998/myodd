@@ -30,7 +30,9 @@ export class CreateBookingProcessor extends WorkerHost {
         await this.slips.enqueueBookings(data, prepared.config, prepared.candidates);
       } catch (error) {
         if (job.attemptsMade + 1 >= (job.opts.attempts ?? 1)) {
-          await this.slips.failPreparation(data.jobId, (error as Error).message);
+          const message = (error as Error).message || 'Generation failed';
+          const providerish = /basketball feed|football feed|SportyBet|rate-?limit|network|timeout/i.test(message);
+          await this.slips.failPreparation(data.jobId, message, providerish ? 'PROVIDER_ERROR' : 'UNEXPECTED_ERROR');
         }
         throw error;
       }
