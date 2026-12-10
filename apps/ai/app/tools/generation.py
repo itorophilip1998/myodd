@@ -1,7 +1,34 @@
 """Build the generation report and apply expansion/fallback stages."""
 from app.schemas import Config, ScoredSelection, Selection
 from .selections import eligible, matches_preference, matches_related
-from .search import mode_plan, target_odds_window, search, search_system_plan, uses_system_plan
+from .search import (
+    mode_plan,
+    search,
+    search_high_odds_plan,
+    search_system_plan,
+    target_leg_bounds,
+    target_odds_window,
+    uses_high_odds_plan,
+    uses_system_plan,
+)
+
+
+def _high_odds_statsman_config(stage, config: Config) -> Config:
+    """Japa / Lagos need long tickets; random 1–N legs almost never clears 20–100+ odds."""
+    if config.riskMode not in ('JAPA', 'LAGOS_LIFE') or not stage:
+        return config
+    high = config.maximumOdds if config.maximumOdds is not None else 1e6
+    least, most = target_leg_bounds(stage, config.minimumOdds, high)
+    events = len({s.eventId for s in stage})
+    # Honour an explicit high max (Lagos can exceed 50 legs); otherwise keep room above the floor.
+    least = max(config.minimumSelections, least)
+    most = max(config.maximumSelections, most, least)
+    if events:
+        least = min(least, events)
+        most = min(most, events)
+    if least > most:
+        least = most
+    return config.model_copy(update={'minimumSelections': least, 'maximumSelections': most})
 
 
 def generate_report(pool: list[ScoredSelection], config: Config, original: list[Selection], expansion_attempted=False):
@@ -38,8 +65,18 @@ def generate_report(pool: list[ScoredSelection], config: Config, original: list[
         stage = preferred if preferences else filtered
         candidates, bounds = search_system_plan(stage, config, original)
         exact_stages = []
+    high_odds_mode = uses_high_odds_plan(config)
+    if high_odds_mode and exact_stages:
+        stage = preferred if preferences else filtered
+        candidates, bounds = search_high_odds_plan(stage, config, original)
+        exact_stages = []
     for stage in exact_stages:
-        current, possible = search(stage, config, original)
+        scoped = _high_odds_statsman_config(stage, config) if high_odds_mode else config
+        current, possible = search(
+            stage, scoped, original,
+            steer=high_odds_mode,
+            attempt_limit=24000 if high_odds_mode else None,
+        )
         if possible:
             bounds = possible
         if len(current) >= len(candidates):
@@ -48,7 +85,7 @@ def generate_report(pool: list[ScoredSelection], config: Config, original: list[
             break
     needs_expansion = (len(candidates) < config.numberOfSlips and config.fixtureMode == 'adaptive'
                        and bool(original) and not has_expansion and not expansion_attempted and not preserve_blocked)
-    if not needs_expansion and not candidates and not uses_system_plan(config):
+    if not needs_expansion and not candidates and not uses_system_plan(config) and not high_odds_mode:
         # Hard filtering already limits this pool to exact or locally verified related rules.
         fallback_stages = [original_pool] if original and config.fixtureMode != 'upcoming' else []
         if config.fixtureMode != 'original_only' or not original:
@@ -61,8 +98,20 @@ def generate_report(pool: list[ScoredSelection], config: Config, original: list[
                 candidates = current
             if len(candidates) >= config.numberOfSlips:
                 break
+    if high_odds_mode and len(candidates) < config.numberOfSlips and not needs_expansion:
+        # Second pass over the full filtered pool if preferred markets were too thin.
+        extra, possible = search_high_odds_plan(filtered, config, original)
+        if possible:
+            bounds = possible
+        if len(extra) > len(candidates):
+            candidates = extra
     if config.allowOddsAdjustment and not needs_expansion and len(candidates) < config.numberOfSlips:
-        candidates, bounds = search(filtered, config, original, allow_nearest=True)
+        scoped = _high_odds_statsman_config(filtered, config) if high_odds_mode else config
+        candidates, bounds = search(
+            filtered, scoped, original, allow_nearest=True,
+            steer=high_odds_mode,
+            attempt_limit=24000 if high_odds_mode else None,
+        )
     used_market_fallback = any(not matches_preference(ScoredSelection.model_validate(s), config) for c in candidates for s in c['selections'])
     used_related = sum(matches_related(ScoredSelection.model_validate(s), config) for c in candidates for s in c['selections'])
     if used_related:
@@ -108,6 +157,14 @@ def generate_report(pool: list[ScoredSelection], config: Config, original: list[
                 got = sum(1 for c in candidates if low <= c['totalOdds'] <= high)
                 grouped.append(f'{got} of {count} at {target:g}')
             notices.append(f'{config.riskMode.title()} mixed-odds plan (' + ', '.join(grouped) + '). Missing targets could not be filled within the available markets and search budget; no out-of-band tickets were added.')
+    elif high_odds_mode and len(candidates) < config.numberOfSlips:
+        eligible_events = len({s.eventId for s in filtered})
+        mode_label = (config.riskMode or '').replace('_', ' ').title()
+        notices.append(
+            f'{mode_label} packed {len(candidates)} of {config.numberOfSlips} '
+            f'long tickets from {eligible_events} eligible games (floor {config.minimumOdds:g}+). '
+            'A deeper multi-day slate is needed to fill the rest.'
+        )
     if len(candidates) < config.numberOfSlips:
         notices.append(f'Found {len(candidates)} of {config.numberOfSlips} requested unique combinations within the search budget.')
     if not candidates and bounds:

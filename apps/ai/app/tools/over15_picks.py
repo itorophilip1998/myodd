@@ -2,16 +2,17 @@
 
 Eligible fixtures: Vedic Lahiri Aries rising at kickoff (stadium).
 Markets: Over 1.5 goals; if that price is below 1.11, use Over 2.5 instead.
-Leg odds must be ≤ 1.25 (and ≥ 1.10).
+Leg odds must be ≤ 1.22 (and ≥ 1.10).
 """
 from __future__ import annotations
 
 import re
 
+from app.llms.senior_hygiene import passes_senior_hygiene
 from app.llms.vedic_o15 import cast_rising, over15_probability, over25_probability
 from app.schemas import Market, ScoredSelection
 
-MAX_LEG_ODDS = 1.25
+MAX_LEG_ODDS = 1.22
 O15_FLOOR = 1.11  # below this → switch to Over 2.5
 
 
@@ -95,6 +96,13 @@ def apply_over15_ticket_filter(pool: list[ScoredSelection]) -> list[ScoredSelect
     kept: list[ScoredSelection] = []
     for event_id, selections in by_event.items():
         sample = selections[0]
+        if not passes_senior_hygiene(
+            sample.league or '',
+            getattr(sample, 'categoryName', '') or '',
+            home=sample.homeTeam,
+            away=sample.awayTeam,
+        ):
+            continue
         chart = cast_rising(sample.homeTeam, sample.kickoffAt)
         if not chart.eligible:
             continue

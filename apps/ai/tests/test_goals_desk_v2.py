@@ -1,4 +1,4 @@
-"""Goals Desk v2 — O1.5 ≥3 Yes / O2.5 all-4 Yes + odds gates."""
+"""Goals Desk v2 — O1.5 all-4 Yes / O2.5 all-4 Yes + odds gates."""
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
@@ -17,20 +17,20 @@ class GoalsDeskPolicyTests(unittest.TestCase):
         config = parse_rules('Goals Desk v2')
         self.assertEqual(config.riskMode, 'GOALS_DESK_V2')
         self.assertEqual((config.minimumOdds, config.maximumOdds, config.numberOfSlips), (3.0, 6.0, 10))
-        self.assertTrue(any('Goals Desk' in note or 'all-4' in note.lower() or '3 of 4' in note.lower() for note in config.unhandledRequests))
+        self.assertTrue(any('Goals Desk' in note or 'all-4' in note.lower() for note in config.unhandledRequests))
 
     def test_listing_odds_gates(self):
         self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.18))
         self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.09))
         self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.13))
-        self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.27))
+        self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.22))
         self.assertFalse(goals_desk_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.08))
-        self.assertFalse(goals_desk_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.28))
+        self.assertFalse(goals_desk_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.23))
         self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=2', 'Over 2', 1.22))
-        self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=2.5', 'Over 2.5', 1.55))
-        self.assertFalse(goals_desk_market_allowed('18', 'Over/Under', 'total=2.5', 'Over 2.5', 1.61))
+        self.assertTrue(goals_desk_market_allowed('18', 'Over/Under', 'total=2.5', 'Over 2.5', 1.40))
+        self.assertFalse(goals_desk_market_allowed('18', 'Over/Under', 'total=2.5', 'Over 2.5', 1.41))
 
-    def test_o15_allows_3_of_4_while_o25_needs_all4(self):
+    def test_o15_and_o25_need_all4(self):
         four = {'zw': 'Yes', 'omi': 'Yes', 'len': 'Yes', 'book': 'Yes'}
         three = {'zw': 'Yes', 'omi': 'Yes', 'len': 'Yes', 'book': 'Pass'}
         two = {'zw': 'Yes', 'omi': 'Yes', 'len': 'Pass', 'book': 'Pass'}
@@ -80,10 +80,8 @@ class GoalsDeskPolicyTests(unittest.TestCase):
             self.assertIn('pace', kept[0].modelVersion)
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_o15_3):
-            kept = apply_goals_desk_ticket_filter([make(11, 1.5, 1.18)])
-            self.assertEqual(len(kept), 1)
-            self.assertIn('3of4', kept[0].modelVersion)
-            self.assertIn('pace', kept[0].modelVersion)
+            # O1.5 now requires all 4 Yes — 3-of-4 is rejected.
+            self.assertEqual(apply_goals_desk_ticket_filter([make(11, 1.5, 1.18)]), [])
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_o15_no_pace):
             self.assertEqual(apply_goals_desk_ticket_filter([make(12, 1.5, 1.18)]), [])
@@ -120,23 +118,23 @@ class GoalsDeskPolicyTests(unittest.TestCase):
             self.assertEqual(apply_goals_desk_ticket_filter([make(3, 1.5, 1.11)]), [])
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_o25):
-            kept = apply_goals_desk_ticket_filter([make(4, 2.5, 1.55), make(4, 1.5, 1.30)])
+            kept = apply_goals_desk_ticket_filter([make(4, 2.5, 1.40), make(4, 1.5, 1.30)])
             self.assertEqual(len(kept), 1)
             self.assertEqual(kept[0].specifier, 'total=2.5')
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_o25_3):
             # O2.5 still requires all 4 Yes
-            self.assertEqual(apply_goals_desk_ticket_filter([make(9, 2.5, 1.55)]), [])
+            self.assertEqual(apply_goals_desk_ticket_filter([make(9, 2.5, 1.40)]), [])
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_o25):
             self.assertEqual(apply_goals_desk_ticket_filter([make(5, 2.5, 1.65)]), [])
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_o25_weak):
-            self.assertEqual(apply_goals_desk_ticket_filter([make(14, 2.5, 1.55)]), [])
+            self.assertEqual(apply_goals_desk_ticket_filter([make(14, 2.5, 1.40)]), [])
 
         with patch('app.tools.goals_desk_picks.cast_desk', return_value=desk_both):
             # Prefer O1.5 path when both qualify
-            kept = apply_goals_desk_ticket_filter([make(6, 1.5, 1.20), make(6, 2.5, 1.50)])
+            kept = apply_goals_desk_ticket_filter([make(6, 1.5, 1.20), make(6, 2.5, 1.40)])
             self.assertEqual(len(kept), 1)
             self.assertEqual(kept[0].specifier, 'total=1.5')
 
@@ -169,7 +167,7 @@ class GoalsDeskPolicyTests(unittest.TestCase):
         pool = (
             [make(i, 1.5, 1.18) for i in range(12)]
             + [make(50 + i, 2.0, 1.22) for i in range(8)]
-            + [make(100 + i, 2.5, 1.45) for i in range(20)]
+            + [make(100 + i, 2.5, 1.40) for i in range(20)]
         )
         config = parse_rules('Goals Desk v2')
         tickets, _ = search_goals_desk_plan(pool, config, [], rng=random.Random(7))

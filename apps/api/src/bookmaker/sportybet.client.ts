@@ -84,9 +84,12 @@ export class SportyBetClient {
           err instanceof SportyBetHttpError &&
           (err.status === 429 || err.status === 202
             || (err.status !== undefined && err.status >= 500)
-            || ['TIMEOUT', 'NETWORK', 'EMPTY', 'INVALID_JSON', 'NOT_READY'].includes(err.code));
+            || ['TIMEOUT', 'NETWORK', 'EMPTY', 'INVALID_JSON', 'NOT_READY', 'RATE_LIMITED'].includes(err.code));
         if (!retryable || attempt > maxRetries) throw err;
-        const delay = Math.min(2000, 250 * 2 ** (attempt - 1));
+        const rateLimited = err instanceof SportyBetHttpError && (err.code === 'RATE_LIMITED' || err.status === 429);
+        const delay = rateLimited
+          ? Math.min(12000, 1500 * 2 ** (attempt - 1))
+          : Math.min(2000, 250 * 2 ** (attempt - 1));
         await sleep(delay);
       }
     }
@@ -142,7 +145,9 @@ export class SportyBetClient {
             'Content-Type': 'application/json',
             'Current-Country': this.region.toUpperCase(),
             'User-Agent':
-              'Mozilla/5.0 (compatible; myOdd/0.1; +https://github.com/myodd)',
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            Referer: `${this.baseUrl}/${this.region}/`,
+            Origin: this.baseUrl,
           },
           body: body !== undefined ? JSON.stringify(body) : undefined,
           signal: controller.signal,
@@ -176,11 +181,12 @@ export class SportyBetClient {
         }
 
         if (json.bizCode !== undefined && json.bizCode !== 10000) {
-          throw new SportyBetHttpError(
-            json.message ?? `Upstream bizCode ${json.bizCode}`,
-            'UPSTREAM',
-            res.status,
-          );
+          const message = json.message ?? `Upstream bizCode ${json.bizCode}`;
+          // SportyBet often returns HTTP 200 with bizCode 19411 instead of HTTP 429.
+          if (isRateLimitBiz(json.bizCode, message)) {
+            throw new SportyBetHttpError(message, 'RATE_LIMITED', 429);
+          }
+          throw new SportyBetHttpError(message, 'UPSTREAM', res.status);
         }
 
         return (json.data ?? json) as T;
@@ -236,4 +242,9 @@ function mapStatus(status: number) {
 
 function pathLooksLikeShare(_raw: string) {
   return true;
+}
+
+function isRateLimitBiz(bizCode: number, message: string) {
+  if (bizCode === 19411) return true;
+  return /rate limit/i.test(message);
 }

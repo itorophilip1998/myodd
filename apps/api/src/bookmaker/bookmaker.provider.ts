@@ -17,10 +17,12 @@ export interface FixturesQuery {
   pageNum?: number;
   todayGames?: boolean;
   marketIds?: string[];
+  /** Sportradar sport id. Defaults to football `sr:sport:1`. */
+  sportId?: string;
 }
 
 export interface BookmakerProvider {
-  getLiveFixtures(): Promise<LiveFixture[]>;
+  getLiveFixtures(sportId?: string): Promise<LiveFixture[]>;
   getFixtures(query?: FixturesQuery): Promise<BookmakerFixture[]>;
   getMarkets(eventId: string): Promise<BookmakerMarket[]>;
   getBooking(code: string, options?: { fresh?: boolean }): Promise<BookmakerBooking>;

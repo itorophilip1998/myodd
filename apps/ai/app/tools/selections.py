@@ -84,7 +84,7 @@ def eligible(selection, config):
             and (config.marketPolicy != 'only' or matches_preference(selection, config) or matches_related(selection, config))
             and (config.riskMode not in ('INVESTOR', 'GAMBLER') or config.fixtureMode == 'original_only' or investor_market_allowed(
                 selection.marketId, selection.marketName, selection.specifier, selection.selectionName))
-            # Investor / Gambler: every pick Statsman-priced and gated. Japa / Lagos keep open catalog (incl. 1X2).
+            # Investor / Gambler / Japa / Lagos: every pick Statsman-priced and gated (no raw 1X2).
             and (config.riskMode not in STATSMAN_ENGINE_MODES or config.fixtureMode == 'original_only' or statsman_market_allowed(
                 selection.marketId, selection.marketName, selection.specifier, selection.selectionName))
             and (config.riskMode != 'OVER15_MACHINE' or config.fixtureMode == 'original_only' or over15_market_allowed(

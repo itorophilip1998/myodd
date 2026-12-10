@@ -6,7 +6,15 @@ export function generationOutcomeMessage(outcome: GenerationOutcome, report?: Ge
   const codes = new Set(outcome.errors.map(error => error.code));
   if (codes.has('BOOKING_UNCERTAIN')) return 'The provider has not confirmed this booking. Check its status before trying again.';
   if (codes.has('INVALID_CODE') || codes.has('UNAVAILABLE_CODE')) return 'This booking code is unavailable. Check the code or try another request.';
-  if (codes.has('PROVIDER_ERROR') || codes.has('NETWORK_ERROR')) return 'The provider could not complete this request. Please try again shortly.';
+  if (codes.has('PROVIDER_ERROR') || codes.has('NETWORK_ERROR')) {
+    const detail = outcome.errors.map(error => error.message).find(Boolean);
+    if (detail && /basketball feed|rate-?limit/i.test(detail)) {
+      return detail.includes('rate')
+        ? 'SportyBet rate-limited basketball requests. Wait a few seconds and try Basketball Mode again.'
+        : 'The basketball fixture feed was unavailable. Please try Basketball Mode again shortly.';
+    }
+    return 'The provider could not complete this request. Please try again shortly.';
+  }
   if (outcome.errors.some(error => /AI_API_KEY is required/i.test(error.message))) return 'The instruction service is not configured. Add an API key in .env, or set AI_PROVIDER=rules, then restart.';
   if (codes.has('UNAVAILABLE_MARKET')) return 'The requested selections or odds could not be confirmed. Adjust your filters and try again.';
   if (![...codes].some(code => code !== 'SHORTAGE') && (outcome.status === 'empty' || codes.has('SHORTAGE'))) {

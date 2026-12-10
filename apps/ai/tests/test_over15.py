@@ -55,10 +55,22 @@ class Over15PolicyTests(unittest.TestCase):
             kept = apply_over15_ticket_filter(pool)
             lines = {(s.eventId, round(float(s.specifier.split('=')[1]), 1)) for s in kept}
             self.assertEqual(lines, {('1', 1.5), ('2', 2.5), ('3', 1.5)})
-            self.assertTrue(all(s.odds <= 1.25 for s in kept))
+            self.assertTrue(all(s.odds <= 1.22 for s in kept))
 
         with patch('app.tools.over15_picks.cast_rising', return_value=ineligible):
             self.assertEqual(apply_over15_ticket_filter([make(9, 1.5, 1.18)]), [])
+
+        with patch('app.tools.over15_picks.cast_rising', return_value=eligible):
+            trophy = make(8, 1.5, 1.18).model_copy(update={
+                'league': 'ENGLAND: FA Trophy', 'homeTeam': 'Enfield Town', 'awayTeam': 'Spalding',
+            })
+            women = make(7, 1.5, 1.18).model_copy(update={
+                'league': 'ENGLAND: WSL 2', 'homeTeam': 'Nottingham W', 'awayTeam': 'Leicester W',
+            })
+            self.assertEqual(apply_over15_ticket_filter([trophy]), [])
+            kept_women = apply_over15_ticket_filter([women])
+            self.assertEqual(len(kept_women), 1)
+            self.assertEqual(kept_women[0].eventId, '7')
 
     def test_plan_builds_ten_tickets_in_4_to_6(self):
         pool = [
@@ -71,7 +83,7 @@ class Over15PolicyTests(unittest.TestCase):
         report = generate_report(pool, config, [])
         self.assertEqual(len(report['candidates']), 10)
         self.assertTrue(all(4.0 <= c['totalOdds'] <= 6.0 for c in report['candidates']))
-        self.assertTrue(all(s['odds'] <= 1.25 for c in report['candidates'] for s in c['selections']))
+        self.assertTrue(all(s['odds'] <= 1.22 for c in report['candidates'] for s in c['selections']))
         used = set()
         for candidate in report['candidates']:
             for pick in candidate['selections']:

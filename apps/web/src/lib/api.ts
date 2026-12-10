@@ -47,7 +47,7 @@ async function resultCheck<T>(operation: () => Promise<T>): Promise<T> {
 
 export interface CreatorSummary { publicId: string; username: string | null; name: string }
 export type CollectionPlayResult = 'DONE' | 'LIVE' | 'OPEN' | 'UNKNOWN' | 'ALL_PLAYED' | 'CUT' | 'MIXED';
-export type RiskMode = 'OVER15_MACHINE' | 'GOALS_DESK_V2' | 'GGSP_V11' | 'INVESTOR' | 'GAMBLER' | 'JAPA' | 'LAGOS_LIFE';
+export type RiskMode = 'OVER15_MACHINE' | 'GOALS_DESK_V2' | 'GGSP_V11' | 'INVESTOR' | 'GAMBLER' | 'JAPA' | 'LAGOS_LIFE' | 'BASKETBALL';
 export type SlipPlayStatus = 'OPEN' | 'LIVE' | 'ALL_PLAYED' | 'UNKNOWN' | 'CUT';
 export type LegPlayStatus = 'UPCOMING' | 'LIVE' | 'PLAYED' | 'UNKNOWN' | 'CUT';
 export interface PlaySummary {
@@ -337,12 +337,18 @@ export interface ExplorerGame {
 }
 export interface ExplorerSnapshot { games: ExplorerGame[]; observedAt: string; source: string; modelVersion?: string }
 export const exploreApi = {
-  live: () => request<ExplorerSnapshot>('/explore/live'),
-  predictions: (options: { market?: string; eventId?: string; limit?: number } = {}) => {
+  live: (options: { sport?: 'football' | 'basketball' } = {}) => {
+    const query = new URLSearchParams();
+    if (options.sport) query.set('sport', options.sport);
+    const suffix = query.toString() ? `?${query}` : '';
+    return request<ExplorerSnapshot>(`/explore/live${suffix}`);
+  },
+  predictions: (options: { market?: string; eventId?: string; limit?: number; sport?: 'football' | 'basketball' } = {}) => {
     const query = new URLSearchParams();
     if (options.market) query.set('market', options.market);
     if (options.eventId) query.set('eventId', options.eventId);
     if (options.limit) query.set('limit', String(options.limit));
+    if (options.sport) query.set('sport', options.sport);
     return request<ExplorerSnapshot>(`/explore/predictions?${query}`, { signal: AbortSignal.timeout(60000) });
   },
 };

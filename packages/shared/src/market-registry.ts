@@ -1,9 +1,16 @@
 import type { BookmakerFixture } from './types';
 import type { GenerationConfig } from './schemas';
 
-export const MARKET_REGISTRY_VERSION = 5;
-type Definition = { id: string; category: string; label: string; providerMarketId?: string; providerMarketIds?: string[]; marketPattern?: string; outcomePattern: string; line?: string; gamblerOnly?: boolean };
+export const MARKET_REGISTRY_VERSION = 6;
+type Definition = { id: string; category: string; label: string; providerMarketId?: string; providerMarketIds?: string[]; marketPattern?: string; outcomePattern: string; line?: string; gamblerOnly?: boolean; basketballOnly?: boolean };
 export const MARKET_REGISTRY: Definition[] = [
+  { id: 'bball.winner.home', category: 'Basketball Winner', label: 'Winner Home', basketballOnly: true, providerMarketId: '219', marketPattern: 'winner', outcomePattern: '^(1|4|home|home win)$' },
+  { id: 'bball.winner.away', category: 'Basketball Winner', label: 'Winner Away', basketballOnly: true, providerMarketId: '219', marketPattern: 'winner', outcomePattern: '^(2|5|away|away win)$' },
+  { id: 'bball.winner.any', category: 'Basketball Winner', label: 'Winner (incl. OT)', basketballOnly: true, providerMarketId: '219', marketPattern: 'winner', outcomePattern: '.' },
+  { id: 'bball.handicap.any', category: 'Basketball Handicap', label: 'Handicap (incl. OT)', basketballOnly: true, providerMarketId: '223', marketPattern: 'handicap', outcomePattern: '.' },
+  { id: 'bball.total.over', category: 'Basketball Totals', label: 'Total Over', basketballOnly: true, providerMarketId: '225', marketPattern: 'over/?under|total', outcomePattern: '^over(?:\\s|$)' },
+  { id: 'bball.total.under', category: 'Basketball Totals', label: 'Total Under', basketballOnly: true, providerMarketId: '225', marketPattern: 'over/?under|total', outcomePattern: '^under(?:\\s|$)' },
+  { id: 'bball.total.any', category: 'Basketball Totals', label: 'Total Points', basketballOnly: true, providerMarketId: '225', marketPattern: 'over/?under|total', outcomePattern: '.' },
   { id: 'result.home', category: 'Match Result', label: 'Home Win (1)', providerMarketId: '1', outcomePattern: '^(1|home|home win)$' },
   { id: 'result.draw', category: 'Match Result', label: 'Draw (X)', providerMarketId: '1', outcomePattern: '^(x|draw)$' },
   { id: 'result.away', category: 'Match Result', label: 'Away Win (2)', providerMarketId: '1', outcomePattern: '^(2|away|away win)$' },
@@ -56,15 +63,19 @@ export function registryForMode(mode?: string | null) {
   if (mode === 'GGSP_V11') {
     return MARKET_REGISTRY.filter(item => item.id === 'goals.over.1.5');
   }
-  // Investor / Gambler: exclusive list + Statsman engine ticket markets (no tackles / goal kicks).
-  if (mode === 'INVESTOR' || mode === 'GAMBLER') {
+  if (mode === 'BASKETBALL') {
+    return MARKET_REGISTRY.filter(item => item.basketballOnly);
+  }
+  // Investor / Gambler / Japa / Lagos: exclusive list + Statsman engine ticket markets (no tackles / goal kicks).
+  if (mode === 'INVESTOR' || mode === 'GAMBLER' || mode === 'JAPA' || mode === 'LAGOS_LIFE') {
     return MARKET_REGISTRY.filter(item =>
-      !/^(?:goalkicks\.|tackles\.)/.test(item.id)
+      !item.basketballOnly
+      && !/^(?:goalkicks\.|tackles\.)/.test(item.id)
       && (item.gamblerOnly
         || GAMBLER_DOUBLE_CHANCE.has(item.id)
         || /^(?:btts\.|shots\.|home\.or\.over|away\.or\.over|clean\.sheet|result\.2up)/.test(item.id)));
   }
-  return MARKET_REGISTRY.filter(item => !item.gamblerOnly && !/^(?:goalkicks\.|tackles\.)/.test(item.id));
+  return MARKET_REGISTRY.filter(item => !item.basketballOnly && !item.gamblerOnly && !/^(?:goalkicks\.|tackles\.)/.test(item.id));
 }
 
 /** Markets the Statsman engine may ticket (Investor / Gambler gates). */

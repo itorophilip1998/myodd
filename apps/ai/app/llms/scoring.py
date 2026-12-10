@@ -22,6 +22,13 @@ def supported_market(market_id: str, specifier: str, outcome_id: str, name: str)
             return Market.DRAW
         if outcome_id == '3' or name in ('away', '2'):
             return Market.AWAY
+    # Basketball Winner (incl. overtime): outcomes 4/5 or Home/Away.
+    if market_id == '219':
+        if outcome_id == '4' or name in ('home', '1', 'home win'):
+            return Market.HOME
+        if outcome_id == '5' or name in ('away', '2', 'away win'):
+            return Market.AWAY
+
     if market_id == '10':
         return {'9': Market.DOUBLE_CHANCE_1X, '10': Market.DOUBLE_CHANCE_12, '11': Market.DOUBLE_CHANCE_X2}.get(outcome_id) or {'1x': Market.DOUBLE_CHANCE_1X, '12': Market.DOUBLE_CHANCE_12, 'x2': Market.DOUBLE_CHANCE_X2}.get(name)
     if market_id == '18':
@@ -59,6 +66,8 @@ class OddsModel:
                     return sum(weights[key] for key in ids) / sum(weights.values())
             return min(.99, raw * 2 / sum(1 / o.odds for o in active)) if len(active) == 3 else min(.99, raw)
         expected = 3 if market.marketId == '1' else 2
+        if market.marketId == '219':
+            expected = 2
         return raw / sum(1 / o.odds for o in active) if len(active) == expected else min(.99, raw)
 
 

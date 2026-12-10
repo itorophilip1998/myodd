@@ -40,7 +40,7 @@ interface RawEvent {
   setScore?: string;
   playedSeconds?: string;
   markets?: RawMarket[];
-  sport?: { category?: { name?: string; tournament?: { name?: string } } };
+  sport?: { id?: string; category?: { name?: string; tournament?: { name?: string } } };
 }
 
 interface RawTournament {
@@ -121,6 +121,7 @@ export function mapEvent(event: RawEvent, league?: string, category?: string): B
     categoryName: category ?? event.sport?.category?.name ?? '',
     kickoffAt: new Date(event.estimateStartTime).toISOString(),
     matchStatus: String(event.matchStatus ?? ''),
+    sportId: event.sport?.id,
     score: /^\d+:\d+$/.test(event.setScore ?? '') ? event.setScore!.replace(':', ' : ') : null,
     markets: (event.markets ?? []).map(mapMarket),
   };

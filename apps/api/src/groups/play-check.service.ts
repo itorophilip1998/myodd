@@ -5,6 +5,7 @@ import {
   aggregateSettlement,
   explicitSettlement,
   hasSettlementConflict,
+  isBasketballMarketId,
   type BookmakerBooking,
   type BookmakerFixture,
   type LiveFixture,
@@ -15,9 +16,14 @@ import { SportyBetSettlementService } from '../bookmaker/sportybet.settlement';
 import { PrismaService } from '../prisma/prisma.service';
 import { decideLegPlayStatus, isDoneLeg, isDoneSlip, matchPhase, type LegMatchPhase } from './play-leg-status';
 import { FootballResultsService, type MatchEvidence } from './football-results.service';
+import { BasketballResultsService } from './basketball-results.service';
+import type { MatchEvidence as BasketballMatchEvidence } from './basketball-results.service';
+
+type AnyMatchEvidence = MatchEvidence | BasketballMatchEvidence;
 import { BbcResultsService } from './bbc-results.service';
 import { observation, type ForecastLeg } from '../learning/observation';
 import { settlementFromScore } from './score-settlement';
+import { basketballSettlementFromScore } from './basketball-settlement';
 
 type LegInput = ForecastLeg & {
   id: string;
@@ -59,6 +65,7 @@ export class PlayCheckService {
     @Inject(BOOKMAKER_PROVIDER) private readonly bookmaker: BookmakerProvider,
     @Optional() private readonly footballResults?: FootballResultsService,
     @Optional() private readonly bbcResults?: BbcResultsService,
+    @Optional() private readonly basketballResults?: BasketballResultsService,
   ) {}
 
   async checkSlips(slipIds: string[]) {
@@ -67,10 +74,13 @@ export class PlayCheckService {
       include: { selections: true },
     });
     const eventIds = [...new Set(slips.flatMap(s => s.selections.map(leg => leg.sportyEventId)).filter(Boolean))];
-    const [live, fixtures] = await Promise.all([
+    const hasBasketball = slips.some(s => s.selections.some(leg => isBasketballMarketId(leg.marketId)));
+    const [liveFootball, liveBasketball, fixtures] = await Promise.all([
       this.bookmaker.getLiveFixtures().catch(() => [] as LiveFixture[]),
+      hasBasketball ? this.bookmaker.getLiveFixtures('sr:sport:2').catch(() => [] as LiveFixture[]) : Promise.resolve([] as LiveFixture[]),
       eventIds.length ? this.bookmaker.getFixtures({ eventIds, fresh: true }).catch(() => [] as BookmakerFixture[]) : Promise.resolve([]),
     ]);
+    const live = [...liveFootball, ...liveBasketball];
     const results = [];
     for (const slip of slips) {
       results.push(await this.checkOne(slip.id, slip.bookingCode, slip.selections, live, fixtures));
@@ -85,7 +95,14 @@ export class PlayCheckService {
     const eventIds = [...new Set(selections.map(s => s.sportyEventId).filter(Boolean))];
     const [fixtures, live] = await Promise.all([
       checkedFixtures ?? (eventIds.length ? this.bookmaker.getFixtures({ eventIds, fresh: true }).catch(() => [] as BookmakerFixture[]) : Promise.resolve([] as BookmakerFixture[])),
-      liveFixtures ? Promise.resolve(liveFixtures) : this.bookmaker.getLiveFixtures().catch(() => [] as LiveFixture[]),
+      liveFixtures
+        ? Promise.resolve(liveFixtures)
+        : Promise.all([
+            this.bookmaker.getLiveFixtures().catch(() => [] as LiveFixture[]),
+            selections.some(leg => isBasketballMarketId(leg.marketId))
+              ? this.bookmaker.getLiveFixtures('sr:sport:2').catch(() => [] as LiveFixture[])
+              : Promise.resolve([] as LiveFixture[]),
+          ]).then(([a, b]) => [...a, ...b]),
     ]);
     const byEvent = new Map<string, BookmakerFixture | LiveFixture>();
     for (const f of fixtures) byEvent.set(f.eventId, f);
@@ -110,7 +127,7 @@ export class PlayCheckService {
     const results: SelectionSettlement[] = [];
     const updates: Prisma.PrismaPromise<unknown>[] = [this.prisma.$queryRaw`SELECT g.id FROM slip_groups g JOIN generated_slips t ON t.group_id = g.id WHERE t.id = ${slipId} FOR UPDATE OF g`];
     const checkedAt = new Date();
-    const matchEvidence: Array<{ selectionId: string; evidence: MatchEvidence }> = [];
+    const matchEvidence: Array<{ selectionId: string; evidence: AnyMatchEvidence }> = [];
     const cuts: Array<{ homeTeam: string; awayTeam: string; league: string; marketName: string;
       selectionName: string; score: string | null; playNote: string | null }> = [];
 
@@ -136,8 +153,15 @@ export class PlayCheckService {
         : fixturePhase === 'live' || bookingPhase === 'live' ? 'live' : fixturePhase;
       const explicitResult = explicitSettlement(bookSel?.settlement, scraped.get(key));
       const needsIndependent = phase === 'unknown' || !['WON', 'LOST', 'VOID'].includes(explicitResult);
-      let independent = needsIndependent ? await this.bbcResults?.lookup(leg) : null;
-      if (!independent && phase === 'unknown') independent = await this.footballResults?.lookup(leg);
+      const basketballLeg = isBasketballMarketId(leg.marketId);
+      let independent = needsIndependent
+        ? (basketballLeg ? await this.basketballResults?.lookup(leg) : await this.bbcResults?.lookup(leg))
+        : null;
+      if (!independent && phase === 'unknown') {
+        independent = basketballLeg
+          ? await this.basketballResults?.lookup(leg)
+          : await this.footballResults?.lookup(leg);
+      }
       // Never settle from contradictory match phases returned by two current sources.
       if (independent && phase !== 'unknown' && phase !== independent.phase) independent = null;
       if (independent) {
@@ -163,10 +187,12 @@ export class PlayCheckService {
       const conflict = !!bookSel?.settlementConflict || sourceConflict || pageResult === 'UNKNOWN';
       const priorBookmakerResult = priorConfirmed && leg.resultSource !== 'BBC_SPORT_SCORE';
       if (independent && !conflict && !priorBookmakerResult && ['UNKNOWN', 'PENDING'].includes(settlement)) {
-        const calculated = settlementFromScore(leg, independent);
+        const calculated = basketballLeg
+          ? basketballSettlementFromScore(leg, independent as BasketballMatchEvidence)
+          : settlementFromScore(leg, independent as MatchEvidence);
         if (calculated !== 'UNKNOWN') {
           settlement = calculated;
-          source = 'BBC_SPORT_SCORE';
+          source = basketballLeg ? 'API_BASKETBALL_SCORE' : 'BBC_SPORT_SCORE';
         }
       }
       const hasFreshResult = settlement === 'WON' || settlement === 'LOST' || settlement === 'VOID';
@@ -191,7 +217,7 @@ export class PlayCheckService {
         pickLabel: pickLabel(leg),
       });
       const playStatus = decision.playStatus;
-      const playNote = `${decision.playNote}${independent ? ` · Match status: ${independent.provider === 'BBC_SPORT' ? 'BBC Sport' : 'API-Football'}` : ''}`;
+      const playNote = `${decision.playNote}${independent ? ` · Match status: ${independent.provider === 'BBC_SPORT' ? 'BBC Sport' : independent.provider === 'API_BASKETBALL' ? 'API-Basketball' : 'API-Football'}` : ''}`;
       if (settlement === 'LOST') cuts.push({
         homeTeam: leg.homeTeam ?? '', awayTeam: leg.awayTeam ?? '', league: leg.league ?? '',
         marketName: leg.marketName ?? '', selectionName: leg.selectionName ?? '', score, playNote,

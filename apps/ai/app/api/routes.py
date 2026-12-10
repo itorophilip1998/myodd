@@ -94,6 +94,11 @@ async def lagos_life(body: GenerateInput, request: Request):
     return await run_generation(body, request, 'LAGOS_LIFE')
 
 
+@router.post('/generate/basketball')
+async def basketball(body: GenerateInput, request: Request):
+    return await run_generation(body, request, 'BASKETBALL')
+
+
 @router.post('/tools/split')
 @router.post('/split')
 async def split(body: SplitInput, request: Request):

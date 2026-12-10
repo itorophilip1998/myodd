@@ -26,6 +26,11 @@ const GOALS_DESK_MIN_GAMES = 20;
  * after the cipher, so widen sooner than Goals Desk.
  */
 const GGSP_MIN_GAMES = 40;
+/** Investor / Gambler / Over 1.5 / Basketball — enough unique games for up to ~10 tickets. */
+/** Auto-widen when the loaded slate is thinner than this (Statsman still drops uncovered leagues). */
+const SYSTEM_MIN_GAMES = 100;
+/** Lagos / Japa burn many games per ticket — keep widening until the slate is deep. */
+const HIGH_ODDS_MIN_GAMES = 160;
 
 export interface GenerateRequest {
   userId?: string;
@@ -155,7 +160,14 @@ export class SlipsService implements OnModuleInit {
       if (input.minimumOdds != null || input.maximumOdds !== undefined) {
         note(`${label} uses mixed ticket odds across ${band.minimum}–${band.maximum}. Requested odds were not applied.`);
       }
-      return { ...config, ...locked, unhandledRequests: notices };
+      // systemConfig defaults kickoffAfter/Before to null — keep the date-picker window.
+      return {
+        ...config,
+        ...locked,
+        kickoffAfter: config.kickoffAfter,
+        kickoffBefore: config.kickoffBefore,
+        unhandledRequests: notices,
+      };
     }
     if (input.riskMode) {
       const band = MODE_ODDS[input.riskMode];
@@ -281,12 +293,23 @@ export class SlipsService implements OnModuleInit {
     const original = input.bookingCode ? await this.bookmaker.getBooking(input.bookingCode, { fresh: true }) : null;
     if (input.bookingCode && original && !input.userId) await this.catalog.remember(input.bookingCode, 'private', undefined, original);
     const internalSystem = this.internalSystem(input);
+    const basketballMode = input.riskMode === 'BASKETBALL';
+    const statsmanFixtureMode = input.riskMode === 'JAPA' || input.riskMode === 'LAGOS_LIFE';
     const promptDay = promptMatchDay(input.instruction);
     let matchDay = matchDayKickoffWindow(input.matchDate ?? promptDay?.start, new Date(), input.matchDateEnd ?? promptDay?.end);
-    let systemSnapshot = internalSystem
+    let systemSnapshot = (internalSystem || basketballMode || statsmanFixtureMode)
       ? await this.systemFixtures.load(matchDay, detail => this.stage(input, 'READING', detail), input.riskMode)
       : null;
-    if (internalSystem && (input.riskMode === 'GOALS_DESK_V2' || input.riskMode === 'GGSP_V11') && systemSnapshot) {
+    if (systemSnapshot && (
+      input.riskMode === 'GOALS_DESK_V2'
+      || input.riskMode === 'GGSP_V11'
+      || input.riskMode === 'OVER15_MACHINE'
+      || input.riskMode === 'INVESTOR'
+      || input.riskMode === 'GAMBLER'
+      || input.riskMode === 'BASKETBALL'
+      || input.riskMode === 'JAPA'
+      || input.riskMode === 'LAGOS_LIFE'
+    )) {
       const widened = await this.widenThinDayWindow(
         matchDay,
         systemSnapshot,
@@ -317,7 +340,7 @@ export class SlipsService implements OnModuleInit {
         input.riskMode === 'OVER15_MACHINE'
           ? 'Over 1.5 Machine system ticket. Aries rising Vedic charts only. Prefer Over 1.5; if O1.5 price < 1.11 take Over 2.5. Use the selected match day or range (defaults to this week). Build up to 10 tickets at combined odds 4–6. Never reuse the same game on another ticket. Each leg 1.10–1.25.'
           : input.riskMode === 'GOALS_DESK_V2'
-            ? 'Goals Desk v2 system ticket. O1.5 needs ≥3 of 4 Yes plus Zi Wei + Omikuji + Lenormand Yes on O2.5 (pace); skip Omikuji 吉. O2.5 needs all-4 Yes (also skips 吉). If Over 1.5 is 1.09–1.13 take Asian Over 2 (still on the Over 1.5 ticket). If Over 1.5 is 1.14–1.27 take Over 1.5. Over 2.5 when all-4 Yes and priced ≤1.60. Never mix the Over 1.5 lane with Over 2.5. Over 1.5 lane tickets at 3–5; Over 2.5 tickets at 4–6. Build up to 10 tickets. When a single day is thin, also include the next 1–2 days.'
+            ? 'Goals Desk v2 system ticket. O1.5 needs ≥3 of 4 Yes plus Zi Wei + Omikuji + Lenormand Yes on O2.5 (pace); skip Omikuji 吉. O2.5 needs all-4 Yes (also skips 吉). If Over 1.5 is 1.09–1.13 take Asian Over 2 (still on the Over 1.5 ticket). If Over 1.5 is 1.14–1.27 take Over 1.5. Over 2.5 when all-4 Yes and priced ≤1.50. Never mix the Over 1.5 lane with Over 2.5. Over 1.5 lane tickets at 3–5; Over 2.5 tickets at 4–6. Build up to 10 tickets. When a single day is thin, also include the next 1–2 days.'
             : input.riskMode === 'GGSP_V11'
               ? 'GGSP v1.1 system ticket. Chaldean CLEAN roots 7–8 on home+away (Flashscore name aliases; skip toxic totals 54/62). Apply HARD and SOFT league skips. Over 1.5, or Asian Over 2 when Over 1.5 is 1.09–1.12. Use the selected match day or range (defaults to that calendar day; thin days pull in +1/+2). Build up to 10 tickets at combined odds 3–4. Never reuse the same game on another ticket. Each leg 1.10–1.30.'
               : `${input.riskMode === 'INVESTOR' ? 'Investor' : 'Gambler'} Mode system ticket. Statsman engine ranks picks from the exclusive markets plus Statsman ticket options. ${input.riskMode === 'INVESTOR' ? 'Build 3 tickets near 3, 3 near 4, 2 near 5, and 2 near 6 odds, strictly within 3–6.' : 'Spread ticket targets across 6.1–20 odds.'} Each selection 1.10–1.35; corners, shots/SOT, and 1·over/2·over may be up to 1.45. Ignore requested markets, odds, and counts.`
@@ -471,25 +494,48 @@ export class SlipsService implements OnModuleInit {
   }
 
   /**
-   * Goals Desk / GGSP default to one calendar day. When that day alone is too thin for up to 10
+   * System modes default to one calendar day. When that day alone is too thin for up to 10
    * tickets, widen through the next day, then the next two days (shared match-day max still applies).
    * Multi-day ranges the user already chose are left alone.
    */
   private async widenThinDayWindow(
     matchDay: MatchDayWindow,
     snapshot: SystemFixtureSnapshot,
-    mode: 'GOALS_DESK_V2' | 'GGSP_V11',
+    mode: NonNullable<GenerateRequest['riskMode']>,
     onProgress?: (detail: string) => Promise<unknown>,
   ): Promise<{ matchDay: MatchDayWindow; snapshot: SystemFixtureSnapshot }> {
-    const minGames = mode === 'GGSP_V11' ? GGSP_MIN_GAMES : GOALS_DESK_MIN_GAMES;
-    const label = mode === 'GGSP_V11' ? 'GGSP' : 'Goals Desk';
+    const highOdds = mode === 'JAPA' || mode === 'LAGOS_LIFE';
+    const minGames = mode === 'GGSP_V11'
+      ? GGSP_MIN_GAMES
+      : mode === 'GOALS_DESK_V2'
+        ? GOALS_DESK_MIN_GAMES
+        : highOdds
+          ? HIGH_ODDS_MIN_GAMES
+          : SYSTEM_MIN_GAMES;
+    const label = mode === 'GGSP_V11'
+      ? 'GGSP'
+      : mode === 'GOALS_DESK_V2'
+        ? 'Goals Desk'
+        : mode === 'OVER15_MACHINE'
+          ? 'Over 1.5 Machine'
+          : mode === 'BASKETBALL'
+            ? 'Basketball'
+            : mode === 'GAMBLER'
+              ? 'Gambler'
+              : mode === 'JAPA'
+                ? 'Japa'
+                : mode === 'LAGOS_LIFE'
+                  ? 'Lagos Life'
+                  : 'Investor';
     if (matchDay.matchDate !== matchDay.matchDateEnd || snapshot.fixtures.length >= minGames) {
       return { matchDay, snapshot };
     }
     const start = matchDay.matchDate;
     let current = matchDay;
     let currentSnapshot = snapshot;
-    for (const extra of [1, 2] as const) {
+    // Lagos / Japa: pull through +3 days when a single day cannot feed 10 long tickets.
+    const extras = highOdds ? ([1, 2, 3] as const) : ([1, 2] as const);
+    for (const extra of extras) {
       if (currentSnapshot.fixtures.length >= minGames) break;
       const widened = matchDayKickoffWindow(start, new Date(), addLagosDays(start, extra));
       if (widened.matchDateEnd === current.matchDateEnd && widened.kickoffBefore === current.kickoffBefore) break;
@@ -508,14 +554,14 @@ export class SlipsService implements OnModuleInit {
     };
   }
 
-  private async upcomingFixtures(matchDay = matchDayKickoffWindow(), onProgress?: (detail: string) => Promise<unknown>) {
+  private async upcomingFixtures(matchDay = matchDayKickoffWindow(), onProgress?: (detail: string) => Promise<unknown>, options?: { sportId?: string; marketIds?: string[] }) {
     const hoursUntilEnd = Math.max(1, Math.ceil((new Date(matchDay.kickoffBefore).getTime() - Date.now()) / 3600000));
     const timelineHours = Math.min(168, Math.max(24, hoursUntilEnd + 6));
     const pageSize = 100;
     const listed = [];
     for (let pageNum = 1; pageNum <= 20; pageNum += 1) {
       if (onProgress) await onProgress(`Loading games, page ${pageNum}`);
-      const page = await this.bookmaker.getFixtures({ timelineHours, pageSize, pageNum, todayGames: false, marketIds: LISTING_MARKET_IDS });
+      const page = await this.bookmaker.getFixtures({ timelineHours, pageSize, pageNum, todayGames: false, marketIds: options?.marketIds ?? LISTING_MARKET_IDS, sportId: options?.sportId });
       listed.push(...page);
       if (page.length < pageSize) break;
     }

@@ -45,32 +45,35 @@ export const MODE_ODDS = {
   GAMBLER: { minimum: 6.1, maximum: 20 },
   JAPA: { minimum: 20.01, maximum: 100 },
   LAGOS_LIFE: { minimum: 100, maximum: null },
+  /** Basketball moneyline / handicap / totals. Ticket band mirrors Investor. */
+  BASKETBALL: { minimum: 3, maximum: 6 },
 } as const;
 
 /**
  * Safe per-game / per-leg odds inside a ticket for named modes.
  * Ticket totals still use MODE_ODDS; these bounds keep individual picks in a safer band.
  *
- * Investor / Gambler default leg max is 1.35. Corners, shots / SOT, and 1·over / 2·over
+ * Investor / Gambler default leg max is 1.30. Corners, shots / SOT, and 1·over / 2·over
  * (Home/Away or Over 2.5) may go up to {@link INVESTOR_EXTENDED_LEG_ODDS_MAX}.
  */
-export const INVESTOR_EXTENDED_LEG_ODDS_MAX = 1.45;
+export const INVESTOR_EXTENDED_LEG_ODDS_MAX = 1.38;
 /** Match Over 1.5 goals — Investor/Gambler leg max. */
-export const O15_LEG_ODDS_MAX = 1.27;
+export const O15_LEG_ODDS_MAX = 1.22;
 
 export const MODE_SELECTION_ODDS = {
-  OVER15_MACHINE: { minimum: MIN_SELECTION_ODDS, maximum: 1.25 },
+  OVER15_MACHINE: { minimum: MIN_SELECTION_ODDS, maximum: 1.22 },
   /** 1.09 kept so cheap O1.5 can convert to Asian Over 2 on the O1.5 ticket lane. */
-  GOALS_DESK_V2: { minimum: 1.09, maximum: 1.60 },
+  GOALS_DESK_V2: { minimum: 1.09, maximum: 1.40 },
   /** 1.09 kept so cheap O1.5 can convert to Asian Over 2. */
-  GGSP_V11: { minimum: 1.09, maximum: 1.30 },
-  INVESTOR: { minimum: MIN_SELECTION_ODDS, maximum: 1.35 },
-  GAMBLER: { minimum: MIN_SELECTION_ODDS, maximum: 1.35 },
-  JAPA: { minimum: MIN_SELECTION_ODDS, maximum: 2 },
-  LAGOS_LIFE: { minimum: MIN_SELECTION_ODDS, maximum: 2 },
+  GGSP_V11: { minimum: 1.09, maximum: 1.25 },
+  INVESTOR: { minimum: MIN_SELECTION_ODDS, maximum: 1.30 },
+  GAMBLER: { minimum: MIN_SELECTION_ODDS, maximum: 1.30 },
+  JAPA: { minimum: MIN_SELECTION_ODDS, maximum: 1.35 },
+  LAGOS_LIFE: { minimum: MIN_SELECTION_ODDS, maximum: 1.35 },
+  BASKETBALL: { minimum: MIN_SELECTION_ODDS, maximum: 1.5 },
 } as const;
 
-/** Corners, shots/SOT, Home or Over 2.5, Away or Over 2.5 — Investor/Gambler leg max 1.45. */
+/** Corners, shots/SOT, Home or Over 2.5, Away or Over 2.5 — Investor/Gambler leg max 1.38. */
 export function isExtendedLegOddsMarket(marketName = '', outcomeName = '') {
   const name = `${marketName} ${outcomeName}`.toLowerCase();
   if (/\bcorners?\b/.test(name)) return true;
@@ -132,6 +135,7 @@ export function modeKeyFromLabel(label?: string | null): ModeKey | null {
   if (/\bgam(?:b)?ler\b/.test(text)) return 'GAMBLER';
   if (/\bjapa\b/.test(text)) return 'JAPA';
   if (/\blagos/.test(text)) return 'LAGOS_LIFE';
+  if (/\bbasketball\b|\bhoops?\b|\bnba\b/.test(text)) return 'BASKETBALL';
   return null;
 }
 

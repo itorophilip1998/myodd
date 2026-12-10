@@ -22,9 +22,9 @@ class GgspV11PolicyTests(unittest.TestCase):
     def test_leg_band_allows_cheap_o15_and_asian(self):
         self.assertTrue(ggsp_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.22))
         self.assertTrue(ggsp_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.09))
-        self.assertTrue(ggsp_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.30))
+        self.assertTrue(ggsp_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.25))
         self.assertTrue(ggsp_market_allowed('18', 'Over/Under', 'total=2', 'Over 2', 1.20))
-        self.assertFalse(ggsp_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.31))
+        self.assertFalse(ggsp_market_allowed('18', 'Over/Under', 'total=1.5', 'Over 1.5', 1.26))
         self.assertFalse(ggsp_market_allowed('18', 'Over/Under', 'total=2.5', 'Over 2.5', 1.20))
 
     def test_flashscore_aliases_restore_clean(self):

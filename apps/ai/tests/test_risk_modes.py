@@ -23,15 +23,19 @@ class RiskModeTests(unittest.TestCase):
         self.assertEqual((investor.minimumOdds, investor.maximumOdds), (3, 6))
         self.assertTrue(any('fixed ticket odds' in note for note in investor.unhandledRequests))
     def test_lagoslife_has_no_artificial_million_odds_ceiling(self):
+        from app.schemas import Market
         config = parse_rules('Lagoslife Mode')
-        # Per-leg Lagoslife cap is 2.00; open catalog still allows 1X2.
-        pool = [selection(event, odds=2.0, probability=.45) for event in range(40)]
+        # Per-leg Lagoslife cap is 1.35; Statsman gates apply (no raw 1X2).
+        pool = [selection(
+            event, odds=1.35, probability=.45, market='18', marketName='Over/Under',
+            selectionName='Over 1.5', supported=Market.OVER_1_5,
+        ) for event in range(70)]
         config.numberOfSlips = 1
-        config.minimumSelections = 20
-        config.maximumSelections = 30
+        config.minimumSelections = 50
+        config.maximumSelections = 55
         candidate = generate_report(pool, config, [])['candidates'][0]
         self.assertGreater(candidate['totalOdds'], 1000000)
-        self.assertTrue(all(s['odds'] <= 2 for s in candidate['selections']))
+        self.assertTrue(all(s['odds'] <= 1.35 for s in candidate['selections']))
     @patch('app.tools.intent._parse_intent', return_value=Config())
     def test_saved_preferences_apply_only_to_unspecified_settings(self, _):
         result = parse_intent('Please make my next collection', [], {'riskMode': 'GAMBLER', 'ticketCount': 7, 'gamesPerTicket': 4})
@@ -70,31 +74,31 @@ class RiskModeTests(unittest.TestCase):
 
     def test_named_modes_enforce_safe_per_game_odds(self):
         from app.tools.odds_policy import within_mode_selection_odds
-        self.assertTrue(within_mode_selection_odds(1.35, 'INVESTOR'))
-        self.assertFalse(within_mode_selection_odds(1.36, 'INVESTOR'))
-        self.assertTrue(within_mode_selection_odds(1.45, 'INVESTOR', 'Total Corners', 'Over 8.5'))
-        self.assertFalse(within_mode_selection_odds(1.46, 'INVESTOR', 'Total Corners', 'Over 8.5'))
-        self.assertTrue(within_mode_selection_odds(1.45, 'GAMBLER', 'Away or Over 2.5', 'Yes'))
-        self.assertFalse(within_mode_selection_odds(1.40, 'INVESTOR', 'Home Team Goals', 'Over 0.5'))
-        self.assertTrue(within_mode_selection_odds(1.27, 'INVESTOR', 'Over/Under', 'Over 1.5'))
-        self.assertFalse(within_mode_selection_odds(1.28, 'INVESTOR', 'Over/Under', 'Over 1.5'))
-        self.assertFalse(within_mode_selection_odds(1.40, 'INVESTOR', 'Over/Under', 'Over 1.5'))
-        self.assertTrue(within_mode_selection_odds(1.35, 'GAMBLER'))
-        self.assertFalse(within_mode_selection_odds(1.36, 'GAMBLER'))
-        self.assertTrue(within_mode_selection_odds(2.0, 'JAPA'))
-        self.assertFalse(within_mode_selection_odds(2.01, 'JAPA'))
-        pool = [selection(event, odds, .9 / odds, market='18', marketName='Over/Under', selectionName='Over 1.5') for event in range(8) for odds in (1.15, 1.22, 1.27)]
+        self.assertTrue(within_mode_selection_odds(1.30, 'INVESTOR'))
+        self.assertFalse(within_mode_selection_odds(1.31, 'INVESTOR'))
+        self.assertTrue(within_mode_selection_odds(1.38, 'INVESTOR', 'Total Corners', 'Over 8.5'))
+        self.assertFalse(within_mode_selection_odds(1.39, 'INVESTOR', 'Total Corners', 'Over 8.5'))
+        self.assertTrue(within_mode_selection_odds(1.38, 'GAMBLER', 'Away or Over 2.5', 'Yes'))
+        self.assertFalse(within_mode_selection_odds(1.35, 'INVESTOR', 'Home Team Goals', 'Over 0.5'))
+        self.assertTrue(within_mode_selection_odds(1.22, 'INVESTOR', 'Over/Under', 'Over 1.5'))
+        self.assertFalse(within_mode_selection_odds(1.23, 'INVESTOR', 'Over/Under', 'Over 1.5'))
+        self.assertFalse(within_mode_selection_odds(1.35, 'INVESTOR', 'Over/Under', 'Over 1.5'))
+        self.assertTrue(within_mode_selection_odds(1.30, 'GAMBLER'))
+        self.assertFalse(within_mode_selection_odds(1.31, 'GAMBLER'))
+        self.assertTrue(within_mode_selection_odds(1.35, 'JAPA'))
+        self.assertFalse(within_mode_selection_odds(1.36, 'JAPA'))
+        pool = [selection(event, odds, .9 / odds, market='18', marketName='Over/Under', selectionName='Over 1.5') for event in range(8) for odds in (1.12, 1.18, 1.22)]
         config = parse_rules('Investor Mode')
         config.numberOfSlips = 1
         config.minimumSelections = 4
         config.maximumSelections = 6
         candidate = generate_report(pool, config, [])['candidates'][0]
-        self.assertTrue(all(1.1 <= s['odds'] <= 1.27 for s in candidate['selections']))
+        self.assertTrue(all(1.1 <= s['odds'] <= 1.22 for s in candidate['selections']))
         self.assertTrue(3 <= candidate['totalOdds'] <= 6)
 
     def test_investor_plan_covers_three_four_five_and_six(self):
         pool = [selection(event, price, .95 / price, market='18', outcome=str(index), marketName='Over/Under', selectionName='Over 1.5')
-                for event in range(120) for index, price in enumerate((1.1, 1.18, 1.22, 1.25, 1.27))]
+                for event in range(120) for index, price in enumerate((1.1, 1.14, 1.18, 1.20, 1.22))]
         report = generate_report(pool, parse_rules('Investor Mode'), [])
         totals = [c['totalOdds'] for c in report['candidates']]
         self.assertEqual(sum(3 <= total <= 3.10 for total in totals), 3)
@@ -103,7 +107,7 @@ class RiskModeTests(unittest.TestCase):
         self.assertEqual(sum(5.90 <= total <= 6 for total in totals), 2)
         keys = [(s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '') for c in report['candidates'] for s in c['selections']]
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertTrue(all(s['odds'] <= 1.27 for c in report['candidates'] for s in c['selections']))
+        self.assertTrue(all(s['odds'] <= 1.22 for c in report['candidates'] for s in c['selections']))
 
     def test_investor_ignores_requested_odds_games_and_markets(self):
         prompt = 'please give me only 4- 5 odds double chance make it 10 games not bellow 4 odds please\nFinal request settings (take precedence): Risk mode: Investor Mode.'
@@ -121,7 +125,7 @@ class RiskModeTests(unittest.TestCase):
             'Create tickets using my selected settings.\n'
             'Final request settings (take precedence): Investor Mode system ticket. '
             'Choose the markets, ticket count, and games per ticket. '
-            'Build 3 tickets near 3, 3 near 4, 2 near 5, and 2 near 6 odds. Each selection between 1.10 and 1.35. '
+            'Build 3 tickets near 3, 3 near 4, 2 near 5, and 2 near 6 odds. Each selection between 1.10 and 1.30. '
             'Ignore requested markets, odds, and counts.'
         )
         config = parse_rules(prompt)
@@ -134,7 +138,7 @@ class RiskModeTests(unittest.TestCase):
         prompt = (
             'Create tickets for today.\n'
             'Final request settings (take precedence): Investor Mode system ticket. '
-            'Build 3 tickets near 3, 3 near 4, 2 near 5, and 2 near 6 odds. Each selection between 1.10 and 1.35.'
+            'Build 3 tickets near 3, 3 near 4, 2 near 5, and 2 near 6 odds. Each selection between 1.10 and 1.30.'
         )
         result = parse_intent(prompt, [], {'ticketCount': 4, 'gamesPerTicket': 6})
         self.assertEqual((result.numberOfSlips, result.minimumSelections, result.maximumSelections), (10, 1, 50))
@@ -154,18 +158,39 @@ class LagoslifeUnlimitedTests(unittest.TestCase):
 
     def test_generates_above_five_million_without_a_product_cap(self):
         config = parse_rules('Lagoslife Mode')
+        from app.schemas import Market
         config.numberOfSlips = 1
-        config.minimumSelections = config.maximumSelections = 30
-        pool = [selection(event, odds=2.0, probability=.45) for event in range(30)]
+        config.minimumSelections = config.maximumSelections = 55
+        pool = [selection(
+            event, odds=1.35, probability=.45, market='18', marketName='Over/Under',
+            selectionName='Over 1.5', supported=Market.OVER_1_5,
+        ) for event in range(70)]
         candidate = generate_report(pool, config, [])['candidates'][0]
         self.assertGreater(candidate['totalOdds'], 5_000_000)
+
+    def test_packs_ten_lagos_tickets_from_a_deep_slate(self):
+        """Greedy high-odds packing must fill 10 tickets when enough games exist."""
+        from app.schemas import Market
+        config = parse_rules('Lagoslife Mode')
+        config.numberOfSlips = 10
+        # 10 tickets × ~21 legs at 1.25 ≈ 100+ odds each needs ~210 unique games.
+        pool = [selection(
+            event, odds=1.25, probability=.72, market='18', marketName='Over/Under',
+            selectionName='Over 1.5', supported=Market.OVER_1_5,
+        ) for event in range(240)]
+        report = generate_report(pool, config, [])
+        self.assertEqual(len(report['candidates']), 10)
+        self.assertTrue(all(c['totalOdds'] >= 100 for c in report['candidates']))
+        keys = [(s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '')
+                for c in report['candidates'] for s in c['selections']]
+        self.assertEqual(len(keys), len(set(keys)))
 
 class SystemOddsMixTests(unittest.TestCase):
     def test_gambler_covers_the_full_band_without_repeating_picks(self):
         import random
         from app.tools.search import search_system_plan, GAMBLER_PLAN, target_odds_window
         pool = [selection(event, price, .95 / price, market='18', outcome=str(i), marketName='Over/Under', selectionName='Over 1.5')
-                for event in range(150) for i, price in enumerate((1.1, 1.2, 1.25, 1.26, 1.32))]
+                for event in range(150) for i, price in enumerate((1.1, 1.18, 1.22, 1.25, 1.30))]
         config = parse_rules('Gambler Mode')
         tickets, _ = search_system_plan(pool, config, [], rng=random.Random(42))
         self.assertEqual(len(tickets), 10)

@@ -84,6 +84,127 @@ def uses_system_plan(config) -> bool:
     return False
 
 
+def uses_high_odds_plan(config) -> bool:
+    """Japa / Lagos pack long tickets; random search almost never fills 10."""
+    return config.riskMode in ('JAPA', 'LAGOS_LIFE') and not config.preserveOriginalSelections
+
+
+def search_high_odds_plan(pool, config, original, rng=None):
+    """Greedily stack high-confidence legs until each ticket clears the odds floor.
+
+    Leaves unused games for later tickets by stopping soon after the floor when the
+    maximum is open (Lagos). Falls back to steered random search to fill leftovers.
+    """
+    rng = rng or random.Random()
+    events = event_choices(pool, config)
+    if not events:
+        return [], None
+    max_event_odds = sorted((max(s.odds for s in options) for options in events.values()), reverse=True)
+    min_event_odds = sorted(min(s.odds for s in options) for options in events.values())
+    upper_bound = math.prod(max_event_odds[:min(50, len(max_event_odds))])
+    lower_bound = math.prod(min_event_odds[:1]) if min_event_odds else 1.0
+    bounds = {'minimum': round(lower_bound, 2), 'maximum': round(min(upper_bound, 1e12), 2)}
+    if upper_bound + 1e-9 < config.minimumOdds:
+        return [], bounds
+
+    blocked = set()
+    found = []
+    open_max = config.maximumOdds is None
+
+    def best_leg(options):
+        choices = [s for s in options if selection_key(s) not in blocked]
+        if not choices:
+            return None
+        return max(
+            choices,
+            key=lambda s: (
+                float(s.probability or 0) * statsman_search_boost(s),
+                -float(s.odds or 99),
+                1.0 if is_statsman_goals_leg(s) else 0.0,
+            ),
+        )
+
+    for _ in range(config.numberOfSlips):
+        legs = []
+        for options in events.values():
+            pick = best_leg(options)
+            if pick is not None:
+                legs.append(pick)
+        if len(legs) < 2:
+            break
+        # Prefer safer (higher probability) legs first so totals clear with fewer burns.
+        legs.sort(key=lambda s: (
+            -float(s.probability or 0) * statsman_search_boost(s),
+            float(s.odds or 99),
+            0 if is_statsman_goals_leg(s) else 1,
+        ))
+        ticket = []
+        product = 1.0
+        used_events = set()
+        for pick in legs:
+            if pick.eventId in used_events:
+                continue
+            next_product = product * float(pick.odds)
+            if config.maximumOdds is not None and next_product > config.maximumOdds + 1e-9 and product >= config.minimumOdds:
+                break
+            if config.maximumOdds is not None and next_product > config.maximumOdds + 1e-9:
+                continue
+            ticket.append(pick)
+            used_events.add(pick.eventId)
+            product = next_product
+            leg_cap = max(2, int(config.maximumSelections or 50))
+            if product + 1e-9 >= config.minimumOdds:
+                if not open_max:
+                    break
+                # Open max + many tickets: stop at the floor so later slips keep games.
+                # Single-ticket / explicit long builds keep stacking toward maximumSelections.
+                if config.numberOfSlips > 1:
+                    break
+            if len(ticket) >= leg_cap:
+                break
+        if len(ticket) < 2 or product + 1e-9 < config.minimumOdds:
+            break
+        if config.maximumOdds is not None and product > config.maximumOdds + 1e-9:
+            break
+        if not unique_ticket(ticket):
+            break
+        joint_log = sum(math.log(max(.000001, s.probability)) for s in ticket)
+        found.append({
+            'selections': [s.model_dump(mode='json') for s in ticket],
+            'totalOdds': round(product, 2),
+            'slipScore': round(math.exp(joint_log) * 100, 8),
+            'fingerprint': fingerprint(ticket),
+            '_rank': joint_log,
+            '_preferred': 1.0,
+            '_original': 0.0,
+            '_goals': sum(1 for s in ticket if is_statsman_goals_leg(s)) / len(ticket),
+        })
+        blocked.update(selection_key(s) for s in ticket)
+
+    if len(found) >= config.numberOfSlips:
+        return found[:config.numberOfSlips], bounds
+
+    # Fill leftovers with steered random search on remaining picks.
+    remaining = [s for s in pool if selection_key(s) not in blocked]
+    if remaining and len(found) < config.numberOfSlips:
+        least, most = target_leg_bounds(remaining, config.minimumOdds, config.maximumOdds or 1e6)
+        events_left = len({s.eventId for s in remaining})
+        least = min(max(least, 2), events_left) if events_left else least
+        most = min(max(most, least), events_left) if events_left else most
+        scoped = config.model_copy(update={
+            'numberOfSlips': config.numberOfSlips - len(found),
+            'minimumSelections': least,
+            'maximumSelections': most,
+        })
+        extra, possible = search(
+            remaining, scoped, original, rng=rng, blocked=blocked, steer=True, attempt_limit=30000,
+        )
+        if possible:
+            bounds = possible
+        found.extend(extra)
+    return found[:config.numberOfSlips], bounds
+
+
 def mode_plan(config):
     if config.riskMode == 'GAMBLER':
         return GAMBLER_PLAN
@@ -264,7 +385,7 @@ def search_system_plan(pool, config, original, rng=None):
         })
         tickets, possible = search(
             remaining_pool, scoped, original, rng=rng, blocked=blocked, steer=True,
-            attempt_limit=16000, unique_matches=unique_matches,
+            attempt_limit=22000, unique_matches=unique_matches,
         )
         if possible:
             bounds = possible
@@ -272,16 +393,17 @@ def search_system_plan(pool, config, original, rng=None):
         for ticket in tickets:
             blocked.update(selection_key(s) for s in ticket['selections'])
             used_matches.update(match_key(s) for s in ticket['selections'])
-    # Investor: if 5–6 bands thin out, backfill remaining slips in the 3–4 band.
+    # Investor: if 5–6 bands thin out, backfill remaining slips in the denser 3–4.5 band.
     if config.riskMode == 'INVESTOR' and len(found) < config.numberOfSlips:
         need = config.numberOfSlips - len(found)
+        least, most = target_leg_bounds(remaining_pool, 3.0, 4.5)
         scoped = config.model_copy(update={
             'numberOfSlips': need, 'minimumOdds': 3.0, 'maximumOdds': 4.5,
-            'minimumSelections': 1, 'maximumSelections': 50,
+            'minimumSelections': least, 'maximumSelections': most,
         })
         extra, possible = search(
             remaining_pool, scoped, original, rng=rng, blocked=blocked, steer=True,
-            attempt_limit=16000, unique_matches=unique_matches,
+            attempt_limit=22000, unique_matches=unique_matches,
         )
         if possible:
             bounds = possible

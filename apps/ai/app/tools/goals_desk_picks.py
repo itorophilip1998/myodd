@@ -1,6 +1,6 @@
 """Goals desk v2 ticket gates.
 
-O1.5 lane: at least 3 of ZW / OMI / LEN / Desk say Yes (all 4 ranks higher),
+O1.5 lane: all 4 of ZW / OMI / LEN / Desk say Yes,
   plus an O2.5 pace confirm (Zi Wei + Omikuji + Lenormand Yes on O2.5). Soft-avoid Omikuji 吉.
 O2.5 lane: all 4 must say Yes; soft-avoid Omikuji 吉.
 
@@ -10,9 +10,9 @@ pace only clears when the lot can say Yes on O2.5, e.g. 中吉 / 末吉.)
 
 Over 1.5 path (same ticket lane, combined odds 3–5):
   - If Over 1.5 is priced 1.09–1.13 → book Asian Over 2 instead.
-  - If Over 1.5 is priced above 1.13 up to 1.27 → book Over 1.5.
+  - If Over 1.5 is priced above 1.13 up to 1.22 → book Over 1.5.
 Over 2.5 path (separate ticket lane, combined odds 4–6):
-  - Take when priced 1.10–1.60 and all 4 Yes.
+  - Take when priced 1.10–1.40 and all 4 Yes.
 
 Never mix the O1.5 lane (O1.5 + Asian O2) with Over 2.5 on the same ticket.
 One pick per match. Prefer the O1.5 path over O2.5.
@@ -23,23 +23,23 @@ import re
 
 from app.llms.goals_desk_v2 import (
     all4_yes,
-    at_least_n_yes,
     cast_desk,
     desk_yes_count,
     goals_desk_probability,
 )
+from app.llms.senior_hygiene import passes_senior_hygiene
 from app.schemas import Market, ScoredSelection
 
 O15_LIST_MIN = 1.09  # keep cheap O1.5 so we can switch to Asian Over 2
-O15_MAX = 1.27
+O15_MAX = 1.22
 O15_ASIAN_MIN = 1.09
 O15_ASIAN_MAX = 1.13
 O15_DIRECT_MIN = 1.14  # above the Asian window → take Over 1.5 as-is
 O25_MIN = 1.10
-O25_MAX = 1.60
+O25_MAX = 1.40
 ASIAN_LINE = 2.0
 ASIAN_LEG_MIN = 1.10
-O15_MIN_YES = 3
+O15_MIN_YES = 4
 # Wed 4 Nov autopsy: lot 吉 was the weakest Omikuji bucket on O1.5/O2.5 YYYY books.
 WEAK_OMI_LOTS = frozenset({'吉'})
 
@@ -135,6 +135,13 @@ def apply_goals_desk_ticket_filter(pool: list[ScoredSelection]) -> list[ScoredSe
     kept: list[ScoredSelection] = []
     for selections in by_event.values():
         sample = selections[0]
+        if not passes_senior_hygiene(
+            sample.league or '',
+            getattr(sample, 'categoryName', '') or '',
+            home=sample.homeTeam,
+            away=sample.awayTeam,
+        ):
+            continue
         desk = cast_desk(sample.homeTeam, sample.awayTeam, sample.kickoffAt)
         o15 = next((s for s in selections if is_goals_total_over(s, 1.5)), None)
         o20 = next((s for s in selections if is_goals_total_over(s, ASIAN_LINE)), None)
@@ -145,7 +152,7 @@ def apply_goals_desk_ticket_filter(pool: list[ScoredSelection]) -> list[ScoredSe
         o15_yes = desk_yes_count(desk.o15)
         took_o15 = False
         # O1.5 needs vote gate + ZW/OMI/LEN O2.5 pace; skip soft Omikuji 吉.
-        if at_least_n_yes(desk.o15, O15_MIN_YES) and o15 is not None and paced and not weak_lot:
+        if all4_yes(desk.o15) and o15 is not None and paced and not weak_lot:
             price = _price(o15.odds)
             if in_asian_window(price):
                 # Cheap O1.5 (1.09–1.13) → Asian Over 2, still on the O1.5 ticket lane.
