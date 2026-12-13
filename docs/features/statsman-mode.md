@@ -20,6 +20,7 @@
 | Match shots soft **O20.5** / SOT soft **O7.5** map ≥ **84%** | Sporty Over up to **+3** (e.g. O21.5–O23.5) when soft line is missing |
 | Exact-hit goals | **Never ticketed** |
 | Excluded Number of Goals ≥ **72%** on **P(total ≠ n)** (or P(total < n) for `n+`) | That exclude line — never price as P(hit) |
+| Uncovered league (no domestic CSV) | Match **Over/Under**, **BTTS**, or **double chance** only when confidence ≥ **76%**; sides / counts / 2UP stay covered-only |
 
 Raw 1X2 is never ticketed on these modes. Uncovered leagues/teams are skipped (no book-implied admits). Senior hygiene refuses the same pad leagues as Over 1.5 Machine / Goals Desk / GGSP. Filters improve selection quality; they do **not** guarantee wins.
 

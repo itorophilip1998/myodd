@@ -1,11 +1,21 @@
 import { isVirtualGame, listingMarketIdsForMode, SPORTYBET_SPORT_IDS, systemFixture, type BookmakerFixture, type GenerationConfig, type MatchDayWindow } from '@myodd/shared';
 import type { BookmakerProvider } from '../bookmaker/bookmaker.provider';
 
-const PAGE_SIZE = 100, MAX_PAGES = 20;
-/** Prefer a deep same-day slate before thin-day widen. Stop early only after this many in-window games. */
-const ENOUGH_DAY_GAMES = 220;
-/** Always take at least this many football listing pages when SportyBet keeps returning full pages. */
-const MIN_FOOTBALL_PAGES = 3;
+const PAGE_SIZE = 100, MAX_PAGES = 14;
+/** Take at least this many football pages when SportyBet keeps returning full pages. */
+const MIN_FOOTBALL_PAGES = 2;
+
+/** Mode-aware early stop so we do not crawl SportyBet longer than the planner needs. */
+function enoughGamesForMode(mode?: GenerationConfig['riskMode']) {
+  // Lagos/Japa burn ~16 unique games per ticket × 10 — need a deep listed slate before Statsman gates.
+  if (mode === 'JAPA' || mode === 'LAGOS_LIFE') return 320;
+  if (mode === 'INVESTOR' || mode === 'GAMBLER') return 110;
+  if (mode === 'BASKETBALL') return 60;
+  if (mode === 'GGSP_V11') return 50;
+  if (mode === 'GOALS_DESK_V2') return 30;
+  return 80;
+}
+
 export interface SystemFixtureSnapshot {
   fixtures: BookmakerFixture[];
   coverage: { listedGames: number; dayGames: number; leagues: number; gamesWithOptions: number;
@@ -37,7 +47,8 @@ export class SystemFixtureLoader {
     if (!entry || entry.until <= Date.now()) {
       const value = this.fetch(window, onProgress, mode);
       entry = { until: Infinity, value }; this.snapshots.set(key, entry);
-      try { const snapshot = await value; entry.until = Date.now() + (snapshot.notices.length ? 5000 : 30000); }
+      // Keep successful boards warm through prepare → concurrent booking validation (month ranges take longer).
+      try { const snapshot = await value; entry.until = Date.now() + (snapshot.notices.length ? 15000 : 300000); }
       catch (error) { this.snapshots.delete(key); throw error; }
       if (this.snapshots.size > 8) for (const [oldKey, old] of this.snapshots) if (oldKey !== key && old.until !== Infinity) this.snapshots.delete(oldKey);
     }
@@ -51,40 +62,45 @@ export class SystemFixtureLoader {
     onProgress?: (detail: string) => Promise<unknown>,
     mode?: GenerationConfig['riskMode'],
   ): Promise<SystemFixtureSnapshot> {
-    const timelineHours = Math.min(168, Math.max(24, Math.ceil((Date.parse(window.kickoffBefore) - Date.now()) / 3600000) + 6));
+    // SportyBet pcUpcomingEvents accepts up to 720h (~30 days); longer UI ranges still load that feed.
+    const timelineHours = Math.min(720, Math.max(24, Math.ceil((Date.parse(window.kickoffBefore) - Date.now()) / 3600000) + 6));
     const listed = new Map<string, BookmakerFixture>();
     let ended = false, failures = 0, rateLimited = false;
     const marketIds = listingMarketIdsForMode(mode);
     const basketball = mode === 'BASKETBALL';
     const sportId = basketball ? SPORTYBET_SPORT_IDS.BASKETBALL : SPORTYBET_SPORT_IDS.FOOTBALL;
-    // Basketball books are smaller; football still needs pacing so page 2+ is not rate-limited away.
-    const maxPages = basketball ? 6 : MAX_PAGES;
+    // Basketball books are smaller; football still needs light pacing so page 2+ is not rate-limited away.
+    const maxPages = basketball ? 5 : MAX_PAGES;
     const pageSize = basketball ? 50 : PAGE_SIZE;
-    const pageGapMs = basketball ? 800 : 450;
+    const pageGapMs = basketball ? 400 : 100;
+    const enoughGames = enoughGamesForMode(mode);
     // Japa / Lagos Life share Investor listing markets; SportyBet systemMode only accepts the fixed set.
     const systemMode = mode === 'OVER15_MACHINE' || mode === 'GOALS_DESK_V2' || mode === 'GGSP_V11' || mode === 'GAMBLER'
       ? mode
       : 'INVESTOR';
 
     for (let pageNum = 1; pageNum <= maxPages && !ended; pageNum += 1) {
-      if (onProgress) await onProgress(`Loading games, page ${pageNum}`);
+      // Avoid a DB write on every page — that alone made READING feel sluggish.
+      if (onProgress && (pageNum === 1 || pageNum % 3 === 0)) {
+        await onProgress(`Loading games, page ${pageNum}`);
+      }
       if (pageNum > 1) await sleep(pageGapMs);
 
       let page: BookmakerFixture[] | null = null;
       let pageError: unknown;
       for (let attempt = 1; attempt <= 3 && !page; attempt += 1) {
         try {
+          // Listing uses the normal short Redis TTL — fresh:true forced a full SportyBet crawl every page.
           page = await this.provider.getFixtures({
             pageNum, pageSize, timelineHours, todayGames: false,
             marketIds, systemOnly: !basketball, systemMode: basketball ? null : systemMode, sportId,
-            fresh: true,
           });
         } catch (error) {
           pageError = error;
           const message = error instanceof Error ? error.message : String(error);
           if (/rate limit/i.test(message) && attempt < 3) {
             rateLimited = true;
-            await sleep(2000 * attempt);
+            await sleep(1500 * attempt);
             continue;
           }
           break;
@@ -98,7 +114,7 @@ export class SystemFixtureLoader {
           rateLimited = true;
           // Brief cool-down, then try the next page once we already have a partial slate.
           if (listed.size) {
-            await sleep(2500);
+            await sleep(1800);
             if (failures >= 3) { ended = true; break; }
             continue;
           }
@@ -109,7 +125,7 @@ export class SystemFixtureLoader {
       for (const fixture of page) listed.set(fixture.eventId, fixture);
       const inDay = [...listed.values()].filter(f => inWindow(f, window)).length;
       const minPagesDone = basketball || pageNum >= MIN_FOOTBALL_PAGES;
-      if (page.length < pageSize || (minPagesDone && inDay >= ENOUGH_DAY_GAMES)) ended = true;
+      if (page.length < pageSize || (minPagesDone && inDay >= enoughGames)) ended = true;
     }
 
     if (!listed.size && failures) {

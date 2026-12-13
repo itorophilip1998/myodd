@@ -151,6 +151,13 @@ export class SportyBetProvider implements BookmakerProvider {
     if (selections.length === 0) {
       throw new SportyBetHttpError('No selections provided', 'BAD_REQUEST');
     }
+    // SportyBet share rejects oversized multipiles; fail before the POST with a clear cause.
+    if (selections.length > 20) {
+      throw new SportyBetHttpError(
+        `SportyBet rejects bookings with more than 20 selections (got ${selections.length})`,
+        'BAD_REQUEST',
+      );
+    }
     const region = this.client.regionCode;
     const path = `/api/${region}/orders/share`;
     const payload = toSharePayload(selections);

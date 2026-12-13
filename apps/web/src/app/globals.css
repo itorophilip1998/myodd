@@ -400,7 +400,11 @@ button, a, summary { transition: color .18s, background .18s, border-color .18s,
 .mode-picker { margin-bottom: 16px; min-width: 0; }
 .mode-picker legend { color: #d1decf; font-size: 12px; margin-bottom: 12px; }
 .mode-picker legend span { color: #778c7b; margin-left: 6px; }
+.mode-stack { display: grid; gap: 12px; }
 .mode-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
+.mode-grid-secondary { opacity: 0.92; }
+.mode-grid-secondary .mode-option { min-height: 0; padding: 14px; gap: 10px; }
+.mode-grid-secondary .mode-option small { display: none; }
 .request-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
 .select-panel, .match-day-picker, .ticket-odds-picker, .prompt-date-row { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #122019aa; min-width: 0; }
 .select-panel label, .match-day-picker label, .ticket-odds-picker label, .prompt-date-row label { display: flex; flex-direction: column; gap: 6px; min-width: min(140px, 100%); color: #c5d4c4; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }

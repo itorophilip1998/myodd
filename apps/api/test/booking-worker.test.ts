@@ -5,7 +5,11 @@ const selections: any[] = [{ eventId: '1', marketId: '1', outcomeId: '1', specif
 const data: any = { jobId: 'job', groupId: 'group', selections, config: { minimumOdds: 1.2, maximumOdds: 2 } };
 function setup(booking: any, completedTasks: string[] = []) {
   const bookmaker = { createBooking: vi.fn().mockResolvedValue(booking) };
-  const slips = { audit: vi.fn().mockResolvedValue(undefined), settleBooking: vi.fn().mockResolvedValue(undefined) };
+  const slips = {
+    audit: vi.fn().mockResolvedValue(undefined),
+    settleBooking: vi.fn().mockResolvedValue(undefined),
+    fixturesForValidation: vi.fn().mockResolvedValue(undefined),
+  };
   const prisma = { trainingEvent: { findUnique: vi.fn().mockResolvedValue(null) }, generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ completedTasks }) } };
   const validator = { validate: vi.fn().mockResolvedValue(selections) };
   const worker = new CreateBookingProcessor(bookmaker as any, slips as any, prisma as any, validator as any);

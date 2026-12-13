@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { addLagosDays, lagosDateYmd, matchDayMaxYmd } from '@myodd/shared';
+import { addLagosDays, addLagosMonths, lagosDateYmd, lagosMonthEndYmd, matchDayMaxYmd } from '@myodd/shared';
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
@@ -169,9 +169,16 @@ export function MatchDayPicker({
           <div className="match-day-presets" role="group" aria-label="Quick ranges">
             <button type="button" onClick={() => apply(today, today)}>Today</button>
             <button type="button" onClick={() => { const t = addLagosDays(today, 1); apply(t, t); }}>Tomorrow</button>
-            <button type="button" onClick={() => apply(today, addLagosDays(today, 2))}>3 days</button>
-            <button type="button" onClick={() => apply(today, addLagosDays(today, 4))}>5 days</button>
-            <button type="button" onClick={() => apply(today, maxDate)}>This week</button>
+            <button type="button" onClick={() => apply(today, addLagosDays(today, 6))}>This week</button>
+            <button type="button" onClick={() => {
+              const end = lagosMonthEndYmd(today);
+              apply(today, end > maxDate ? maxDate : end);
+            }}>This month</button>
+            <button type="button" onClick={() => {
+              const end = addLagosMonths(today, 2);
+              apply(today, end > maxDate ? maxDate : end);
+            }}>2 months</button>
+            <button type="button" onClick={() => apply(today, maxDate)}>6 months</button>
           </div>
 
           <div className="match-day-month-nav">

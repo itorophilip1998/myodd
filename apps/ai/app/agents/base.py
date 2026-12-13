@@ -136,12 +136,21 @@ class ModeAgent:
             })
         elif config.riskMode in STATSMAN_ENGINE_MODES and isinstance(scoring_model, StatsmanModel):
             before = len(pool)
-            pool = apply_statsman_ticket_filter(pool, scoring_model)
+            pool = apply_statsman_ticket_filter(pool, scoring_model, mode=config.riskMode)
+            high_odds = config.riskMode in ('JAPA', 'LAGOS_LIFE')
+            gate_note = (
+                'Statsman pick gates kept {kept} of {before} scored outcomes (senior hygiene; '
+                'Japa/Lagos volume floors goals/counts≥72%, excluded≥68%, uncovered goals + high-count; '
+                'team O0.5 at 55–68% fav; team O1.5 at ≥70% fav; 2UP at ≥80% fav; 1·over at ≥65% fav + map≥70%; '
+                'WEH at ≥65% fav; exact-hit banned).'
+                if high_odds else
+                'Statsman pick gates kept {kept} of {before} scored outcomes (senior hygiene; goals/DC≥76%; '
+                'team O0.5 at 55–68% fav; team O1.5 at ≥70% fav; 2UP at ≥80% fav; 1·over at ≥65% fav + map≥70%; '
+                'WEH at ≥65% fav; corners/shots/cards≥76%; excluded≠n ≥72% on P(miss); exact-hit banned; '
+                'uncovered leagues admit match goals/BTTS/DC only).'
+            ).format(kept=len(pool), before=before)
             config = config.model_copy(update={
-                'unhandledRequests': [
-                    *config.unhandledRequests,
-                    f'Statsman pick gates kept {len(pool)} of {before} scored outcomes (senior hygiene; goals/DC≥76%; team O0.5 at 55–68% fav; team O1.5 at ≥70% fav; 2UP at ≥80% fav; 1·over at ≥65% fav + map≥70%; WEH at ≥65% fav; corners/shots/cards≥76%; excluded≠n ≥72% on P(miss); exact-hit banned; uncovered leagues skipped).',
-                ],
+                'unhandledRequests': [*config.unhandledRequests, gate_note],
             })
         report = await loop.run_in_executor(runtime.executor, generate_report, pool, config, body.originalSelections, body.expandedSearch)
         version = next((s.modelVersion for s in pool if '@cal-v1-' in s.modelVersion),

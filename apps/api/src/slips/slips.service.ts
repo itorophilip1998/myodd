@@ -5,7 +5,7 @@ import { assessBooking, codeExpiry } from '../catalog/catalog.policy';
 import { BadRequestException, Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { addLagosDays, collectionTitle, MARKET_REGISTRY, MARKET_REGISTRY_VERSION, resolveMarketIds, MODE_ODDS, classifyVariance, clampOddsToMode, generatePublicId, isSystemMode, matchDayKickoffWindow, omitVirtualGames, promptMatchDay, readChatRequest, requestedTicketCount, previewOddsFromPrompt, type BookmakerBooking, type GenerationConfig, type MatchDayWindow, type ScoredSelection } from '@myodd/shared';
+import { addLagosDays, collectionTitle, MARKET_REGISTRY, MARKET_REGISTRY_VERSION, resolveMarketIds, MODE_ODDS, classifyVariance, clampOddsToMode, generatePublicId, isSystemMode, matchDayKickoffWindow, matchDayMaxYmd, omitVirtualGames, promptMatchDay, readChatRequest, requestedTicketCount, previewOddsFromPrompt, SPORTYBET_SPORT_IDS, type BookmakerBooking, type GenerationConfig, type MatchDayWindow, type ScoredSelection } from '@myodd/shared';
 import { JobStatus, VarianceLevel, Prisma } from '@prisma/client';
 import { BOOKMAKER_PROVIDER, type BookmakerProvider } from '../bookmaker/bookmaker.provider';
 import { PredictionsService } from '../predictions/predictions.service';
@@ -29,8 +29,8 @@ const GGSP_MIN_GAMES = 40;
 /** Investor / Gambler / Over 1.5 / Basketball — enough unique games for up to ~10 tickets. */
 /** Auto-widen when the loaded slate is thinner than this (Statsman still drops uncovered leagues). */
 const SYSTEM_MIN_GAMES = 100;
-/** Lagos / Japa burn many games per ticket — keep widening until the slate is deep. */
-const HIGH_ODDS_MIN_GAMES = 160;
+/** Lagos / Japa burn ~16 games per ticket × 10 — keep widening until the slate is deep. */
+const HIGH_ODDS_MIN_GAMES = 220;
 
 export interface GenerateRequest {
   userId?: string;
@@ -70,6 +70,8 @@ export interface BookingJob {
   jobId: string; groupId: string; selections: ScoredSelection[]; config: GenerationConfig;
   rankOrder?: number; slipScore?: number;
   failure?: import('@myodd/shared').GenerationFailure;
+  /** Buffer ticket not needed once requestedCount slips are already saved. */
+  skipSurplus?: boolean;
 }
 
 function normalizeCandidates(candidates: RankedCandidate[] | ScoredSelection[][]): RankedCandidate[] {
@@ -174,6 +176,10 @@ export class SlipsService implements OnModuleInit {
       const notices = config.riskMode && config.riskMode !== input.riskMode ? ['The explicit mode replaced the conflicting prompt mode.'] : [];
       const promptOdds = input.riskMode === 'LAGOS_LIFE' ? previewOddsFromPrompt(input.instruction) : null;
       config = { ...config, riskMode: input.riskMode, minimumOdds: input.minimumOdds ?? promptOdds?.minimum ?? band.minimum, maximumOdds: input.maximumOdds === undefined ? (promptOdds ? promptOdds.maximum : band.maximum) : input.maximumOdds, unhandledRequests: [...config.unhandledRequests, ...notices] };
+      // SportyBet share/create rejects slips above ~20 legs (Lagos was packing 28–33).
+      if (input.riskMode === 'JAPA' || input.riskMode === 'LAGOS_LIFE') {
+        config = { ...config, maximumSelections: Math.min(config.maximumSelections ?? 20, 20) };
+      }
     }
     if (input.selectedMarketIds?.length) {
       const ids = input.selectedMarketIds.filter(id => !id.startsWith('provider:'));
@@ -297,9 +303,23 @@ export class SlipsService implements OnModuleInit {
     const statsmanFixtureMode = input.riskMode === 'JAPA' || input.riskMode === 'LAGOS_LIFE';
     const promptDay = promptMatchDay(input.instruction);
     let matchDay = matchDayKickoffWindow(input.matchDate ?? promptDay?.start, new Date(), input.matchDateEnd ?? promptDay?.end);
+    // Japa / Lagos need ~160 unique legs — open the horizon before the first SportyBet crawl
+    // so we do not load a thin day and then crawl again after widen.
+    let highOddsHorizonNotice: string | null = null;
+    if (input.riskMode === 'JAPA' || input.riskMode === 'LAGOS_LIFE') {
+      const opened = this.openHighOddsHorizon(matchDay, input.riskMode);
+      matchDay = opened.matchDay;
+      highOddsHorizonNotice = opened.notice;
+      if (highOddsHorizonNotice) {
+        await this.stage(input, 'READING', highOddsHorizonNotice);
+      }
+    }
     let systemSnapshot = (internalSystem || basketballMode || statsmanFixtureMode)
       ? await this.systemFixtures.load(matchDay, detail => this.stage(input, 'READING', detail), input.riskMode)
       : null;
+    if (systemSnapshot && highOddsHorizonNotice && !systemSnapshot.notices.includes(highOddsHorizonNotice)) {
+      systemSnapshot = { ...systemSnapshot, notices: [...systemSnapshot.notices, highOddsHorizonNotice] };
+    }
     if (systemSnapshot && (
       input.riskMode === 'GOALS_DESK_V2'
       || input.riskMode === 'GGSP_V11'
@@ -454,7 +474,11 @@ export class SlipsService implements OnModuleInit {
       keys.forEach(key => usedSelections.add(key));
       unique.set(key, { selections: validated, rankOrder: unique.size, slipScore: candidate.slipScore ?? 0 });
     }
-    const candidates = [...unique.values()].slice(0, config.numberOfSlips).map((candidate, index) => ({ ...candidate, rankOrder: index }));
+    // Keep a few extras for Lagos/Japa so booking drops still leave a full request.
+    const bookingBuffer = config.riskMode === 'JAPA' || config.riskMode === 'LAGOS_LIFE' ? 3 : 0;
+    const candidates = [...unique.values()]
+      .slice(0, config.numberOfSlips + bookingBuffer)
+      .map((candidate, index) => ({ ...candidate, rankOrder: index }));
     if (input.splitInto && candidates.length !== result.candidates.length) {
       candidates.splice(0);
       report.notices.push('A split part changed during validation. No parts were created; retry with current availability.');
@@ -493,10 +517,31 @@ export class SlipsService implements OnModuleInit {
     ]);
   }
 
+  /** Cap widen/horizon ends to the product day limit only for in-range selections. */
+  private clampToSelectableHorizon(start: string, targetEnd: string): string {
+    const maxYmd = matchDayMaxYmd();
+    if (start <= maxYmd && targetEnd > maxYmd) return maxYmd;
+    return targetEnd;
+  }
+
+  /** Open Japa/Lagos to a multi-day horizon before the first listing crawl. */
+  private openHighOddsHorizon(
+    matchDay: MatchDayWindow,
+    mode: 'JAPA' | 'LAGOS_LIFE',
+  ): { matchDay: MatchDayWindow; notice: string | null } {
+    const start = matchDay.matchDate;
+    const selectedEnd = matchDay.matchDateEnd;
+    const targetEnd = this.clampToSelectableHorizon(start, addLagosDays(start, 4));
+    if (selectedEnd >= targetEnd) return { matchDay, notice: null };
+    const label = mode === 'JAPA' ? 'Japa' : 'Lagos Life';
+    const notice = `${label} loading ${start} through ${targetEnd} so up to 10 tickets have enough games (selected range was ${start}${selectedEnd === start ? '' : ` → ${selectedEnd}`}).`;
+    return { matchDay: matchDayKickoffWindow(start, new Date(), targetEnd), notice };
+  }
+
   /**
-   * System modes default to one calendar day. When that day alone is too thin for up to 10
-   * tickets, widen through the next day, then the next two days (shared match-day max still applies).
-   * Multi-day ranges the user already chose are left alone.
+   * Deepen the kickoff window when the loaded slate cannot feed up to 10 tickets.
+   * One jump to the target end (not day-by-day re-fetches) so the loading screen stays responsive.
+   * Still extends past a user-selected multi-day range when that range is thin.
    */
   private async widenThinDayWindow(
     matchDay: MatchDayWindow,
@@ -505,6 +550,7 @@ export class SlipsService implements OnModuleInit {
     onProgress?: (detail: string) => Promise<unknown>,
   ): Promise<{ matchDay: MatchDayWindow; snapshot: SystemFixtureSnapshot }> {
     const highOdds = mode === 'JAPA' || mode === 'LAGOS_LIFE';
+    const statsmanMode = mode === 'INVESTOR' || mode === 'GAMBLER' || highOdds;
     const minGames = mode === 'GGSP_V11'
       ? GGSP_MIN_GAMES
       : mode === 'GOALS_DESK_V2'
@@ -527,24 +573,35 @@ export class SlipsService implements OnModuleInit {
                 : mode === 'LAGOS_LIFE'
                   ? 'Lagos Life'
                   : 'Investor';
-    if (matchDay.matchDate !== matchDay.matchDateEnd || snapshot.fixtures.length >= minGames) {
+    if (snapshot.fixtures.length >= minGames) {
       return { matchDay, snapshot };
     }
     const start = matchDay.matchDate;
-    let current = matchDay;
-    let currentSnapshot = snapshot;
-    // Lagos / Japa: pull through +3 days when a single day cannot feed 10 long tickets.
-    const extras = highOdds ? ([1, 2, 3] as const) : ([1, 2] as const);
-    for (const extra of extras) {
-      if (currentSnapshot.fixtures.length >= minGames) break;
-      const widened = matchDayKickoffWindow(start, new Date(), addLagosDays(start, extra));
-      if (widened.matchDateEnd === current.matchDateEnd && widened.kickoffBefore === current.kickoffBefore) break;
-      await onProgress?.(`${label} day is thin — loading through ${widened.matchDateEnd}`);
-      currentSnapshot = await this.systemFixtures.load(widened, onProgress, mode);
-      current = widened;
+    const originalEnd = matchDay.matchDateEnd;
+    const maxYmd = matchDayMaxYmd();
+    // Jump once to the needed horizon instead of re-listing SportyBet for every +1 day.
+    const span = highOdds ? 4 : statsmanMode ? 3 : 2;
+    let targetEnd = this.clampToSelectableHorizon(start, addLagosDays(start, span));
+    if (targetEnd < originalEnd) targetEnd = originalEnd;
+    if (targetEnd <= originalEnd) {
+      const fallback = this.clampToSelectableHorizon(start, maxYmd > originalEnd ? maxYmd : addLagosDays(start, span));
+      if (fallback <= originalEnd) return { matchDay, snapshot };
+      targetEnd = fallback;
     }
-    if (current.matchDateEnd === start) return { matchDay, snapshot };
-    const notice = `${label} extended ${start} through ${current.matchDateEnd} because that day alone did not have enough games for up to 10 tickets.`;
+
+    await onProgress?.(`${label} slate is thin — loading through ${targetEnd}`);
+    let current = matchDayKickoffWindow(start, new Date(), targetEnd);
+    let currentSnapshot = await this.systemFixtures.load(current, onProgress, mode);
+    if (currentSnapshot.fixtures.length < minGames) {
+      const wider = this.clampToSelectableHorizon(start, maxYmd > targetEnd ? maxYmd : addLagosDays(start, span + 2));
+      if (wider > targetEnd) {
+        await onProgress?.(`${label} still thin — loading through ${wider}`);
+        current = matchDayKickoffWindow(start, new Date(), wider);
+        currentSnapshot = await this.systemFixtures.load(current, onProgress, mode);
+      }
+    }
+    if (current.matchDateEnd === originalEnd) return { matchDay, snapshot };
+    const notice = `${label} extended ${start} through ${current.matchDateEnd} so up to 10 tickets still have enough games (selected range was ${start}${originalEnd === start ? '' : ` → ${originalEnd}`}).`;
     return {
       matchDay: current,
       snapshot: {
@@ -556,7 +613,7 @@ export class SlipsService implements OnModuleInit {
 
   private async upcomingFixtures(matchDay = matchDayKickoffWindow(), onProgress?: (detail: string) => Promise<unknown>, options?: { sportId?: string; marketIds?: string[] }) {
     const hoursUntilEnd = Math.max(1, Math.ceil((new Date(matchDay.kickoffBefore).getTime() - Date.now()) / 3600000));
-    const timelineHours = Math.min(168, Math.max(24, hoursUntilEnd + 6));
+    const timelineHours = Math.min(720, Math.max(24, hoursUntilEnd + 6));
     const pageSize = 100;
     const listed = [];
     for (let pageNum = 1; pageNum <= 20; pageNum += 1) {
@@ -576,19 +633,47 @@ export class SlipsService implements OnModuleInit {
     return onDay.length ? onDay : fixtures;
   }
 
-  async fixturesForValidation(config: GenerationConfig) {
-    if (!isSystemMode(config.riskMode)) return undefined;
+  async fixturesForValidation(config: GenerationConfig, selections?: ScoredSelection[]) {
+    // Japa / Lagos plan from the listing feed (corners, excluded goals). The per-event
+    // board often omits those lines — booking must re-check the same listing, not event APIs.
+    const mode = config.riskMode;
+    if (!isSystemMode(mode) && mode !== 'JAPA' && mode !== 'LAGOS_LIFE' && mode !== 'BASKETBALL') {
+      return undefined;
+    }
     const matchDay = matchDayKickoffWindow(config.kickoffAfter?.slice(0, 10), new Date(), config.kickoffBefore?.slice(0, 10));
-    return (await this.systemFixtures.load({
+    let fixtures = (await this.systemFixtures.load({
       ...matchDay,
       kickoffAfter: config.kickoffAfter ?? matchDay.kickoffAfter,
       kickoffBefore: config.kickoffBefore ?? matchDay.kickoffBefore,
-    }, undefined, config.riskMode)).fixtures;
+    }, undefined, mode)).fixtures;
+    // Rate-limited re-lists can drop a few prepare-time events; pull those IDs back in.
+    if (selections?.length) {
+      const have = new Set(fixtures.map(f => f.eventId));
+      const missing = [...new Set(selections.map(s => s.eventId).filter(id => !have.has(id)))];
+      if (missing.length) {
+        const basketball = mode === 'BASKETBALL';
+        const systemMode = mode === 'OVER15_MACHINE' || mode === 'GOALS_DESK_V2' || mode === 'GGSP_V11' || mode === 'GAMBLER'
+          ? mode
+          : 'INVESTOR';
+        const extra = await this.bookmaker.getFixtures({
+          eventIds: missing,
+          systemOnly: !basketball,
+          systemMode: basketball ? null : systemMode,
+          sportId: basketball ? SPORTYBET_SPORT_IDS.BASKETBALL : SPORTYBET_SPORT_IDS.FOOTBALL,
+        });
+        const byId = new Map(fixtures.map(f => [f.eventId, f]));
+        for (const fixture of extra) {
+          if (fixture.markets.length) byId.set(fixture.eventId, fixture);
+        }
+        fixtures = [...byId.values()];
+      }
+    }
+    return fixtures;
   }
 
   async enqueueBookings(input: PrepareJob, config: GenerationConfig, candidates: RankedCandidate[]) {
     await this.prisma.generationJob.update({ where: { id: input.jobId }, data: { total: candidates.length, requestedCount: config.numberOfSlips } });
-    await this.stage(input, 'BOOKING', `Creating and saving ${candidates.length} tickets`);
+    await this.stage(input, 'BOOKING', `Creating and saving up to ${config.numberOfSlips} tickets`);
     await this.queue.addBulk(candidates.map((candidate, index) => ({
       name: 'create-booking',
       data: {
@@ -615,52 +700,64 @@ export class SlipsService implements OnModuleInit {
     await this.prisma.$transaction(async tx => {
       const claimed = await tx.generationJob.updateMany({
         where: { id: input.jobId, NOT: { completedTasks: { has: taskId } } },
-        data: { completedTasks: { push: taskId }, progress: { increment: 1 }, failedCount: { increment: booking ? 0 : 1 } },
+        data: {
+          completedTasks: { push: taskId },
+          progress: { increment: 1 },
+          failedCount: { increment: booking || input.skipSurplus ? 0 : 1 },
+        },
       });
       if (!claimed.count) return;
       await tx.trainingEvent.create({ data: { eventKey: `${input.jobId}:${taskId}:settled`, jobId: input.jobId, groupId: input.groupId,
-        kind: booking ? 'BOOKING_SAVED' : 'BOOKING_FAILED', payload: JSON.parse(JSON.stringify({ taskId, config: input.config, requestedSelections: input.selections,
+        kind: input.skipSurplus ? 'BOOKING_SKIPPED' : booking ? 'BOOKING_SAVED' : 'BOOKING_FAILED',
+        payload: JSON.parse(JSON.stringify({ taskId, config: input.config, requestedSelections: input.selections,
           confirmedBooking: booking ?? null, acceptedSelections: selections ?? null, recordedAt: new Date().toISOString() })) } });
       if (booking && selections) {
-        const now = new Date();
-        const code = booking.code.toUpperCase();
-        const existing = await tx.bookingCode.findUnique({ where: { code } });
-        const firstSeenAt = existing?.firstSeenAt ?? now;
-        const assessment = assessBooking({ ...booking, selections }, firstSeenAt, now);
-        const totalOdds = selections.reduce((acc, s) => acc * s.odds!, 1);
-        const confidence = selections.reduce((sum, s) => sum + s.confidence, 0) / selections.length;
-        await tx.generatedSlip.create({ data: {
-          groupId: input.groupId, bookingCode: booking.code, shareUrl: booking.shareUrl,
-          totalOdds: Math.round(totalOdds * 100) / 100, confidence,
-          riskLevel: classifyVariance(totalOdds, confidence) as VarianceLevel,
-          selectionCount: selections.length, fingerprint: slipFingerprint(selections),
-          rankOrder: input.rankOrder ?? 0,
-          slipScore: input.slipScore ?? 0,
-          createdAt: now, expiresAt: assessment.expiresAt,
-          selections: { create: selections.map(s => ({
-            sportyEventId: s.eventId, marketId: s.marketId, outcomeId: s.outcomeId, specifier: s.specifier ?? '',
-            homeTeam: s.homeTeam ?? '', awayTeam: s.awayTeam ?? '', league: s.league ?? '',
-            marketName: s.marketName ?? '', selectionName: s.selectionName ?? '', odds: s.odds!,
-            predictionProbability: s.probability, predictionScore: s.confidence, modelVersion: s.modelVersion,
-            baseProbability: s.baseProbability ?? s.probability, baseModelVersion: s.baseModelVersion ?? s.modelVersion,
-            predictedAt: s.predictedAt ? new Date(s.predictedAt) : null, predictionMode: input.config.riskMode,
-            kickoffAt: s.kickoffAt ? new Date(s.kickoffAt) : null,
-          })) },
-        } });
-        await tx.bookingCode.upsert({ where: { code }, create: {
-          code, source: 'generated', firstSeenAt, ...assessment, checkedAt: now,
-          snapshot: { ...booking, selections } as unknown as Prisma.InputJsonValue,
-        }, update: { ...assessment, checkedAt: now, lastSeenAt: now, lastError: null,
-          snapshot: { ...booking, selections } as unknown as Prisma.InputJsonValue } });
+        const wanted = Math.max(1, input.config.numberOfSlips || 10);
+        const alreadySaved = await tx.generatedSlip.count({ where: { groupId: input.groupId } });
+        if (alreadySaved < wanted) {
+          const now = new Date();
+          const code = booking.code.toUpperCase();
+          const existing = await tx.bookingCode.findUnique({ where: { code } });
+          const firstSeenAt = existing?.firstSeenAt ?? now;
+          const assessment = assessBooking({ ...booking, selections }, firstSeenAt, now);
+          const totalOdds = selections.reduce((acc, s) => acc * s.odds!, 1);
+          const confidence = selections.reduce((sum, s) => sum + s.confidence, 0) / selections.length;
+          await tx.generatedSlip.create({ data: {
+            groupId: input.groupId, bookingCode: booking.code, shareUrl: booking.shareUrl,
+            totalOdds: Math.round(totalOdds * 100) / 100, confidence,
+            riskLevel: classifyVariance(totalOdds, confidence) as VarianceLevel,
+            selectionCount: selections.length, fingerprint: slipFingerprint(selections),
+            rankOrder: input.rankOrder ?? 0,
+            slipScore: input.slipScore ?? 0,
+            createdAt: now, expiresAt: assessment.expiresAt,
+            selections: { create: selections.map(s => ({
+              sportyEventId: s.eventId, marketId: s.marketId, outcomeId: s.outcomeId, specifier: s.specifier ?? '',
+              homeTeam: s.homeTeam ?? '', awayTeam: s.awayTeam ?? '', league: s.league ?? '',
+              marketName: s.marketName ?? '', selectionName: s.selectionName ?? '', odds: s.odds!,
+              predictionProbability: s.probability, predictionScore: s.confidence, modelVersion: s.modelVersion,
+              baseProbability: s.baseProbability ?? s.probability, baseModelVersion: s.baseModelVersion ?? s.modelVersion,
+              predictedAt: s.predictedAt ? new Date(s.predictedAt) : null, predictionMode: input.config.riskMode,
+              kickoffAt: s.kickoffAt ? new Date(s.kickoffAt) : null,
+            })) },
+          } });
+          await tx.bookingCode.upsert({ where: { code }, create: {
+            code, source: 'generated', firstSeenAt, ...assessment, checkedAt: now,
+            snapshot: { ...booking, selections } as unknown as Prisma.InputJsonValue,
+          }, update: { ...assessment, checkedAt: now, lastSeenAt: now, lastError: null,
+            snapshot: { ...booking, selections } as unknown as Prisma.InputJsonValue } });
+        }
       }
       const job = await tx.generationJob.findUniqueOrThrow({ where: { id: input.jobId } });
       if (input.failure) await tx.generationJob.update({ where: { id: job.id }, data: { failures: [...(Array.isArray(job.failures) ? job.failures : []), { ...input.failure, taskId }] as Prisma.InputJsonValue } });
       if (job.total > 0 && job.progress >= job.total) {
-        await tx.trainingEvent.create({ data: { jobId: job.id, groupId: input.groupId, kind: 'JOB_FINISHED', payload: { progress: job.progress, total: job.total, failedCount: job.failedCount } } });
+        const saved = await tx.generatedSlip.count({ where: { groupId: input.groupId } });
+        const wanted = Math.max(1, job.requestedCount || input.config.numberOfSlips || 10);
+        await tx.trainingEvent.create({ data: { jobId: job.id, groupId: input.groupId, kind: 'JOB_FINISHED', payload: { progress: job.progress, total: job.total, failedCount: job.failedCount, saved, wanted } } });
         await tx.generationJob.update({ where: { id: job.id }, data: {
-          status: job.failedCount === job.total ? JobStatus.FAILED : JobStatus.COMPLETED,
-          stage: job.failedCount === job.total ? 'FAILED' : 'SAVED', stageDetail: `${job.total - job.failedCount} of ${job.total} tickets saved`,
-          error: job.failedCount ? `${job.failedCount} of ${job.total} bookings could not be created. Markets may have changed.` : null,
+          status: saved === 0 ? JobStatus.FAILED : JobStatus.COMPLETED,
+          stage: saved === 0 ? 'FAILED' : 'SAVED',
+          stageDetail: `${saved} of ${wanted} tickets saved`,
+          error: saved < wanted ? `${wanted - saved} of ${wanted} bookings could not be created. Markets may have changed.` : null,
         } });
       }
     });

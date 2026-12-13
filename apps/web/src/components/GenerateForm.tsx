@@ -25,15 +25,18 @@ import {
 } from '@/lib/prediction-book';
 
 const MODES = [
-  { name: 'Over 1.5 Machine', key: 'OVER15_MACHINE' as const, risk: 'Low risk · O1.5 card', detail: 'Week by default · tickets 4–6 · legs ≤1.22 · no same-game repeat', icon: '◇', tone: 'over15', recommended: false, termsHash: 'mode-over15-machine' },
-  { name: 'Goals Desk v2', key: 'GOALS_DESK_V2' as const, risk: 'Low risk · all-4 Yes O1.5 · all-4 O2.5', detail: 'That day by default · date range OK · O1.5 lane 3–5 · O2.5 4–6', icon: '✦', tone: 'goalsdesk', recommended: false, termsHash: 'mode-goals-desk-v2' },
-  { name: 'GGSP v1.1', key: 'GGSP_V11' as const, risk: 'Low risk · Chaldean CLEAN O1.5', detail: 'That day · thin +1/+2 · tickets 3–4 · Asian O2 on 1.09–1.12', icon: '⬡', tone: 'ggsp', recommended: false, termsHash: 'mode-ggsp-v11' },
-  { name: 'Investor Mode', key: 'INVESTOR' as const, risk: 'Recommended · lower odds', detail: 'Mixed tickets 3–6 · legs ≤1.30 (corners/shots/1·over ≤1.38) · Statsman', icon: '◈', tone: 'investor', recommended: true, termsHash: 'mode-investor' },
-  { name: 'Gambler Mode', key: 'GAMBLER' as const, risk: 'Medium risk', detail: 'Mixed tickets 6.1–20 · legs ≤1.30 (corners/shots/1·over ≤1.38) · Statsman', icon: '♧', tone: 'gambler', recommended: false, termsHash: 'mode-gambler' },
-  { name: 'Japa Mode', key: 'JAPA' as const, risk: 'High risk', detail: `Ticket 20.01–${MODE_ODDS.JAPA.maximum} · each game ≤1.35 · Statsman`, icon: '↗', tone: 'japa', recommended: false, termsHash: 'mode-japa' },
-  { name: 'Lagoslife Mode', key: 'LAGOS_LIFE' as const, risk: 'Super high risk', detail: 'Ticket 100+ · no maximum · each game ≤1.35 · Statsman', icon: 'ϟ', tone: 'lagos', recommended: false, termsHash: 'mode-lagos-life' },
-  { name: 'Basketball Mode', key: 'BASKETBALL' as const, risk: 'Basketball · lower odds', detail: 'Tickets 3–6 · legs ≤1.50 · Winner / Handicap / Totals', icon: '◉', tone: 'basketball', recommended: false, termsHash: 'mode-basketball' },
+  { name: 'Investor Mode', key: 'INVESTOR' as const, risk: 'Recommended · lower odds', detail: 'Mixed tickets 3–6 · legs ≤1.30 (corners/shots/1·over ≤1.38) · Statsman', icon: '◈', tone: 'investor', recommended: true, primary: true, termsHash: 'mode-investor' },
+  { name: 'Gambler Mode', key: 'GAMBLER' as const, risk: 'Medium risk', detail: 'Mixed tickets 6.1–20 · legs ≤1.30 (corners/shots/1·over ≤1.38) · Statsman', icon: '♧', tone: 'gambler', recommended: false, primary: true, termsHash: 'mode-gambler' },
+  { name: 'Japa Mode', key: 'JAPA' as const, risk: 'High risk', detail: `Ticket 20.01–${MODE_ODDS.JAPA.maximum} · each game ≤1.35 · Statsman`, icon: '↗', tone: 'japa', recommended: false, primary: true, termsHash: 'mode-japa' },
+  { name: 'Lagoslife Mode', key: 'LAGOS_LIFE' as const, risk: 'Super high risk', detail: 'Ticket 100+ · no maximum · each game ≤1.35 · Statsman', icon: 'ϟ', tone: 'lagos', recommended: false, primary: true, termsHash: 'mode-lagos-life' },
+  { name: 'Over 1.5 Machine', key: 'OVER15_MACHINE' as const, risk: 'Low risk · O1.5 card', detail: 'Week by default · tickets 4–6 · legs ≤1.22 · no same-game repeat', icon: '◇', tone: 'over15', recommended: false, primary: false, termsHash: 'mode-over15-machine' },
+  { name: 'Goals Desk v2', key: 'GOALS_DESK_V2' as const, risk: 'Low risk · all-4 Yes O1.5 · all-4 O2.5', detail: 'That day by default · date range OK · O1.5 lane 3–5 · O2.5 4–6', icon: '✦', tone: 'goalsdesk', recommended: false, primary: false, termsHash: 'mode-goals-desk-v2' },
+  { name: 'GGSP v1.1', key: 'GGSP_V11' as const, risk: 'Low risk · Chaldean CLEAN O1.5', detail: 'That day · thin +1/+2 · tickets 3–4 · Asian O2 on 1.09–1.12', icon: '⬡', tone: 'ggsp', recommended: false, primary: false, termsHash: 'mode-ggsp-v11' },
+  { name: 'Basketball Mode', key: 'BASKETBALL' as const, risk: 'Basketball · lower odds', detail: 'Tickets 3–6 · legs ≤1.50 · Winner / Handicap / Totals', icon: '◉', tone: 'basketball', recommended: false, primary: false, termsHash: 'mode-basketball' },
 ];
+
+const PRIMARY_MODES = MODES.filter(m => m.primary);
+const SECONDARY_MODES = MODES.filter(m => !m.primary);
 
 const TICKET_CHOICES = Array.from({ length: MAX_TICKETS }, (_, i) => i + 1);
 const GAME_CHOICES = Array.from({ length: MAX_GAMES_PER_TICKET }, (_, i) => i + 1);
@@ -387,27 +390,34 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
   return <form onSubmit={submit} className="chat-composer">
     <fieldset className="mode-picker">
       <legend>Choose your mode</legend>
-      <div className="mode-grid">
-        {MODES.map(item => (
-          <div key={item.name} className={`mode-option-wrap ${item.tone}${mode === item.name ? ' selected' : ''}`}>
-            <button
-              type="button"
-              aria-pressed={mode === item.name}
-              onClick={() => chooseMode(item.name)}
-              className={`mode-option ${item.tone}${mode === item.name ? ' selected' : ''}`}
-            >
-              <span className="mode-icon" aria-hidden>{item.icon}</span>
-              <span className="mode-copy">
-                <strong>
-                  {item.name}
-                  {item.recommended ? <em className="mode-recommended">Recommended</em> : null}
-                </strong>
-                <span className="mode-risk">{item.risk}</span>
-                <small>{item.detail}</small>
-              </span>
-              <span className="mode-check" aria-hidden>{mode === item.name ? '✓' : ''}</span>
-            </button>
-            <ModeInfo name={item.name} mode={item.key} termsHash={item.termsHash} />
+      <div className="mode-stack">
+        {([
+          ['Recommended Statsman modes', 'mode-grid-primary', PRIMARY_MODES] as const,
+          ['More modes', 'mode-grid-secondary', SECONDARY_MODES] as const,
+        ]).map(([label, rowClass, items]) => (
+          <div key={rowClass} className={`mode-grid ${rowClass}`} role="group" aria-label={label}>
+            {items.map(item => (
+              <div key={item.name} className={`mode-option-wrap ${item.tone}${mode === item.name ? ' selected' : ''}`}>
+                <button
+                  type="button"
+                  aria-pressed={mode === item.name}
+                  onClick={() => chooseMode(item.name)}
+                  className={`mode-option ${item.tone}${mode === item.name ? ' selected' : ''}`}
+                >
+                  <span className="mode-icon" aria-hidden>{item.icon}</span>
+                  <span className="mode-copy">
+                    <strong>
+                      {item.name}
+                      {item.recommended ? <em className="mode-recommended">Recommended</em> : null}
+                    </strong>
+                    <span className="mode-risk">{item.risk}</span>
+                    <small>{item.detail}</small>
+                  </span>
+                  <span className="mode-check" aria-hidden>{mode === item.name ? '✓' : ''}</span>
+                </button>
+                <ModeInfo name={item.name} mode={item.key} termsHash={item.termsHash} />
+              </div>
+            ))}
           </div>
         ))}
       </div>
