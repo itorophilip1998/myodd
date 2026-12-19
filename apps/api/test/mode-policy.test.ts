@@ -70,6 +70,9 @@ it('enforces safe per-game odds inside named-mode tickets', () => {
   expect(withinModeSelectionOdds(1.36, 'JAPA')).toBe(false);
   expect(withinModeSelectionOdds(1.35, 'LAGOS_LIFE')).toBe(true);
   expect(withinModeSelectionOdds(1.36, 'LAGOS_LIFE')).toBe(false);
+  expect(withinModeSelectionOdds(1.36, 'LAGOS_LIFE', '', '', 500)).toBe(true);
+  expect(withinModeSelectionOdds(1.45, 'LAGOS_LIFE', '', '', 500)).toBe(true);
+  expect(withinModeSelectionOdds(1.46, 'LAGOS_LIFE', '', '', 500)).toBe(false);
   expect(withinModeSelectionOdds(1.5, 'BASKETBALL')).toBe(true);
   expect(withinModeSelectionOdds(1.51, 'BASKETBALL')).toBe(false);
   expect(withinModeOdds(3, 'BASKETBALL')).toBe(true);
@@ -86,12 +89,23 @@ it('clamps a manual ticket-odds range into the selected mode band', () => {
   expect(clampOddsToMode(4, 5, 'GAMBLER')).toEqual({ minimum: 6.1, maximum: 20 });
   expect(clampOddsToMode(7, 12, 'GAMBLER')).toEqual({ minimum: 7, maximum: 12 });
   expect(clampOddsToMode(50, null, 'LAGOS_LIFE')).toEqual({ minimum: 100, maximum: null });
+  // Lagos Min is not silently rewritten, including floors above the old 1.35^20 packable cap.
+  expect(clampOddsToMode(1000, null, 'LAGOS_LIFE')).toEqual({ minimum: 1000, maximum: null });
+  expect(clampOddsToMode(300, null, 'LAGOS_LIFE')).toEqual({ minimum: 300, maximum: null });
+  expect(clampOddsToMode(500, null, 'LAGOS_LIFE')).toEqual({ minimum: 500, maximum: null });
 });
 
 
-it('accepts finite Lagoslife ranges above the old ceiling and leaves its maximum unset', async () => {
-  const { previewOddsFromPrompt, generateFromPromptSchema } = await import('@myodd/shared');
+it('accepts any Lagoslife Min from the 100 floor and leaves its maximum unset', async () => {
+  const { previewOddsFromPrompt, generateFromPromptSchema, maxPackableTicketOdds, lagosLifeLegOddsMax, unpackableMinOddsMessage } = await import('@myodd/shared');
   const { generateGuardrailMessage } = await import('../../web/src/lib/generate-guardrails');
+  const packCap = maxPackableTicketOdds('LAGOS_LIFE')!;
+  expect(packCap).toBe(404);
+  expect(lagosLifeLegOddsMax(100)).toBe(1.35);
+  expect(lagosLifeLegOddsMax(500)).toBe(1.45);
+  expect(lagosLifeLegOddsMax(1000)).toBe(1.5);
+  expect(unpackableMinOddsMessage(500, 'LAGOS_LIFE')).toBeNull();
+  expect(unpackableMinOddsMessage(1000, 'LAGOS_LIFE')).toBeNull();
   for (const maximum of [5_000_000, 1e12, null]) {
     expect(generateGuardrailMessage({ instruction: '', wantsSplit: false, mode: 'LAGOS_LIFE', oddsSource: 'manual', rawMinOdds: 100, rawMaxOdds: maximum })).toBeNull();
     expect(generateFromPromptSchema.parse({ instruction: 'Lagoslife Mode', riskMode: 'LAGOS_LIFE', minimumOdds: 100, maximumOdds: maximum }).maximumOdds).toBe(maximum);
@@ -101,5 +115,9 @@ it('accepts finite Lagoslife ranges above the old ceiling and leaves its maximum
     expect(generateGuardrailMessage({ instruction, wantsSplit: false, mode: 'LAGOS_LIFE', oddsSource: 'prompt' })).toBeNull();
   }
   expect(previewOddsFromPrompt('from 500 to unlimited odds')).toEqual({ minimum: 500, maximum: null });
+  expect(generateGuardrailMessage({ instruction: '', wantsSplit: false, mode: 'LAGOS_LIFE', oddsSource: 'manual', rawMinOdds: 1000, rawMaxOdds: null })).toBeNull();
+  expect(generateGuardrailMessage({ instruction: '', wantsSplit: false, mode: 'LAGOS_LIFE', oddsSource: 'manual', rawMinOdds: 500, rawMaxOdds: null })).toBeNull();
+  expect(generateGuardrailMessage({ instruction: 'Lagoslife Mode at least 500 odds', wantsSplit: false, mode: 'LAGOS_LIFE', oddsSource: 'prompt' })).toBeNull();
+  expect(generateGuardrailMessage({ instruction: '', wantsSplit: false, mode: 'LAGOS_LIFE', oddsSource: 'manual', rawMinOdds: 300, rawMaxOdds: null })).toBeNull();
   expect(generateGuardrailMessage({ instruction: '', wantsSplit: false, mode: 'LAGOS_LIFE', oddsSource: 'manual', rawMinOdds: 100, rawMaxOdds: Infinity })).toMatch(/valid Min and Max/);
 });

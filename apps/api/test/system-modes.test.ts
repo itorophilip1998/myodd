@@ -77,6 +77,10 @@ it('recognizes each provided market family and rejects unapproved or unavailable
   expect(systemFixture(fixture(1, false)).markets).toEqual([]);
   expect(systemSelectionAllowed(fixture(1).markets[0], { ...outcome, odds: 1.36 }, 'INVESTOR')).toBe(false);
   expect(systemSelectionAllowed(fixture(1).markets[0], { ...outcome, isActive: false }, 'INVESTOR')).toBe(false);
+  expect(systemSelectionAllowed(fixture(1).markets[0], { ...outcome, odds: 1.36 }, 'LAGOS_LIFE')).toBe(false);
+  expect(systemSelectionAllowed(fixture(1).markets[0], { ...outcome, odds: 1.45 }, 'LAGOS_LIFE', 500)).toBe(true);
+  expect(systemSelectionAllowed(fixture(1).markets[0], { ...outcome, odds: 1.46 }, 'LAGOS_LIFE', 500)).toBe(false);
+  expect(systemSelectionAllowed(fixture(1).markets[0], { ...outcome, odds: 1.36 }, 'JAPA')).toBe(false);
 });
 
 it('covers games beyond the first 100 from the provided-option listing and shares concurrent mode reads', async () => {
@@ -127,7 +131,7 @@ it.each(['INVESTOR', 'GAMBLER'] as const)('%s uses direct internal planning and 
   const selections = [{ eventId: '139', marketId: '10', outcomeId: '9', specifier: '', odds: 1.25 }];
   const ai = { modelInfo: vi.fn().mockResolvedValue({}), parse: vi.fn().mockRejectedValue(new Error('No instruction LLM allowed')), resolve: vi.fn().mockRejectedValue(new Error('No market catalog resolution allowed')),
     generate: vi.fn(async (fixtures, plan) => ({ pool: [], candidates: [{ selections, slipScore: 1 }], notices: [], needsExpansion: false, effectiveConfig: plan, diagnostics: { foundSlips: 1 } })) };
-  const prisma = { generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ status: 'PENDING' }), update: vi.fn() }, slipGroup: { update: vi.fn() }, trainingEvent: { create: vi.fn() }, $transaction: (ops: unknown[]) => Promise.all(ops) };
+  const prisma = { generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ status: 'PENDING' }), update: vi.fn() }, slipGroup: { update: vi.fn() }, generatedSlip: { findMany: vi.fn().mockResolvedValue([]) }, trainingEvent: { create: vi.fn() }, $transaction: (ops: unknown[]) => Promise.all(ops) };
   const service = new SlipsService(bookmaker as any, { cacheScores: vi.fn() } as any, ai as any,
     { validate: vi.fn().mockResolvedValue(selections) } as any, prisma as any, {} as any, {} as any);
   const result = await service.prepareGeneration({ jobId: 'j', groupId: 'g', riskMode, instruction: 'Create tickets', matchDate: '2099-01-01' });
@@ -150,7 +154,7 @@ it('OVER15_MACHINE plans up to ten 4–6 tickets from day-wide Over/Under listin
   const selections = [{ eventId: '1', marketId: '18', outcomeId: '12', specifier: 'total=1.5', odds: 1.18 }];
   const ai = { modelInfo: vi.fn(), parse: vi.fn().mockRejectedValue(new Error('No instruction LLM allowed')), resolve: vi.fn().mockRejectedValue(new Error('No market catalog resolution allowed')),
     generate: vi.fn(async (_fixtures, plan) => ({ pool: [], candidates: [{ selections, slipScore: 1 }], notices: [], needsExpansion: false, effectiveConfig: plan, diagnostics: { foundSlips: 1 } })) };
-  const prisma = { generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ status: 'PENDING' }), update: vi.fn() }, slipGroup: { update: vi.fn() }, trainingEvent: { create: vi.fn() }, $transaction: (ops: unknown[]) => Promise.all(ops) };
+  const prisma = { generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ status: 'PENDING' }), update: vi.fn() }, slipGroup: { update: vi.fn() }, generatedSlip: { findMany: vi.fn().mockResolvedValue([]) }, trainingEvent: { create: vi.fn() }, $transaction: (ops: unknown[]) => Promise.all(ops) };
   const service = new SlipsService(bookmaker as any, { cacheScores: vi.fn() } as any, ai as any,
     { validate: vi.fn().mockResolvedValue(selections) } as any, prisma as any, {} as any, {} as any);
   const result = await service.prepareGeneration({
@@ -188,7 +192,7 @@ it('GOALS_DESK_V2 extends a thin single day through the next two days for up to 
   const selections = [{ eventId: 'd0-0', marketId: '18', outcomeId: '12', specifier: 'total=1.5', odds: 1.18 }];
   const ai = { modelInfo: vi.fn(), parse: vi.fn().mockRejectedValue(new Error('No instruction LLM allowed')), resolve: vi.fn().mockRejectedValue(new Error('No market catalog resolution allowed')),
     generate: vi.fn(async (_fixtures, plan) => ({ pool: [], candidates: [{ selections, slipScore: 1 }], notices: [], needsExpansion: false, effectiveConfig: plan, diagnostics: { foundSlips: 1 } })) };
-  const prisma = { generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ status: 'PENDING' }), update: vi.fn() }, slipGroup: { update: vi.fn() }, trainingEvent: { create: vi.fn() }, $transaction: (ops: unknown[]) => Promise.all(ops) };
+  const prisma = { generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ status: 'PENDING' }), update: vi.fn() }, slipGroup: { update: vi.fn() }, generatedSlip: { findMany: vi.fn().mockResolvedValue([]) }, trainingEvent: { create: vi.fn() }, $transaction: (ops: unknown[]) => Promise.all(ops) };
   const service = new SlipsService(bookmaker as any, { cacheScores: vi.fn() } as any, ai as any,
     { validate: vi.fn().mockResolvedValue(selections) } as any, prisma as any, {} as any, {} as any);
   const result = await service.prepareGeneration({ jobId: 'j', groupId: 'g', riskMode: 'GOALS_DESK_V2', instruction: 'Create tickets', matchDate: '2099-01-01', matchDateEnd: '2099-01-01' });
@@ -218,7 +222,7 @@ it('GGSP_V11 extends a thin single day through the next two days for up to 10 ti
   const selections = [{ eventId: 'g0-0', marketId: '18', outcomeId: '12', specifier: 'total=1.5', odds: 1.22 }];
   const ai = { modelInfo: vi.fn(), parse: vi.fn().mockRejectedValue(new Error('No instruction LLM allowed')), resolve: vi.fn().mockRejectedValue(new Error('No market catalog resolution allowed')),
     generate: vi.fn(async (_fixtures, plan) => ({ pool: [], candidates: [{ selections, slipScore: 1 }], notices: [], needsExpansion: false, effectiveConfig: plan, diagnostics: { foundSlips: 1 } })) };
-  const prisma = { generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ status: 'PENDING' }), update: vi.fn() }, slipGroup: { update: vi.fn() }, trainingEvent: { create: vi.fn() }, $transaction: (ops: unknown[]) => Promise.all(ops) };
+  const prisma = { generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ status: 'PENDING' }), update: vi.fn() }, slipGroup: { update: vi.fn() }, generatedSlip: { findMany: vi.fn().mockResolvedValue([]) }, trainingEvent: { create: vi.fn() }, $transaction: (ops: unknown[]) => Promise.all(ops) };
   const service = new SlipsService(bookmaker as any, { cacheScores: vi.fn() } as any, ai as any,
     { validate: vi.fn().mockResolvedValue(selections) } as any, prisma as any, {} as any, {} as any);
   const result = await service.prepareGeneration({ jobId: 'j', groupId: 'g', riskMode: 'GGSP_V11', instruction: 'Create tickets', matchDate: '2099-01-01', matchDateEnd: '2099-01-01' });

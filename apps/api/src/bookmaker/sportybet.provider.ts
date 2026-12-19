@@ -51,7 +51,7 @@ export class SportyBetProvider implements BookmakerProvider {
           { cacheKey: query.fresh ? undefined : `sporty:event:${region}:${eventId}`, retries: 0, minIntervalMs: ids.length > 15 ? 40 : undefined },
         );
         const fixture = mapEvent(data);
-        return query.systemOnly ? systemFixture(fixture, query.systemMode) : fixture;
+        return query.systemOnly ? systemFixture(fixture, query.systemMode, query.ticketMinimum) : fixture;
       }));
       const fixtures = results.filter((result): result is PromiseFulfilledResult<BookmakerFixture> => result.status === 'fulfilled').map(result => result.value);
       const missing = ids.filter(id => !fixtures.some(fixture => fixture.eventId === id));
@@ -85,7 +85,7 @@ export class SportyBetProvider implements BookmakerProvider {
       tournaments?: unknown[];
     }>(path, { cacheKey: query.fresh ? undefined : cacheKey });
     const fixtures = mapFixtures(data as never).map(f => ({ ...f, sportId: f.sportId || sportId }));
-    return query.systemOnly ? fixtures.map(f => systemFixture(f, query.systemMode)) : fixtures;
+    return query.systemOnly ? fixtures.map(f => systemFixture(f, query.systemMode, query.ticketMinimum)) : fixtures;
   }
 
   private async lookupListedEvents(eventIds: string[], query: FixturesQuery): Promise<BookmakerFixture[]> {
@@ -101,6 +101,7 @@ export class SportyBetProvider implements BookmakerProvider {
         marketIds,
         systemOnly: query.systemOnly,
         systemMode: query.systemMode,
+        ticketMinimum: query.ticketMinimum,
         sportId: query.sportId,
         fresh: query.fresh,
       });

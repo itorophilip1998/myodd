@@ -453,6 +453,36 @@ for (const maximum of ['5000000', '']) {
   });
 }
 
+test('Random ticket count submits between 1 and 10 tickets', async ({ page }) => {
+  await mockApi(page); let payload: Record<string, unknown> = {};
+  await page.route('**/api/slips/generate-from-prompt', route => { payload = route.request().postDataJSON(); return route.fulfill({ status: 202, json: { jobId: 'test-job', groupId: 'test-group', publicId: 'test-group' } }); });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Japa Mode High risk/ }).click();
+  await page.getByRole('button', { name: /^Options/ }).click();
+  await page.getByLabel('Total tickets').selectOption('random');
+  await page.getByRole('button', { name: 'Close options' }).click();
+  await page.locator('textarea').fill('Create tickets');
+  await page.locator('textarea').press('ControlOrMeta+Enter');
+  await expect(page).toHaveURL(/\/result\/test-group/, { timeout: 15000 });
+  expect(Number(payload.ticketCount)).toBeGreaterThanOrEqual(1);
+  expect(Number(payload.ticketCount)).toBeLessThanOrEqual(10);
+});
+
+test('Lagoslife accepts a minimum above the old packable ceiling', async ({ page }) => {
+  await mockApi(page); let payload: Record<string, unknown> = {};
+  await page.route('**/api/slips/generate-from-prompt', route => { payload = route.request().postDataJSON(); return route.fulfill({ status: 202, json: { jobId: 'test-job', groupId: 'test-group', publicId: 'test-group' } }); });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Lagoslife Mode Super high risk/ }).click();
+  await page.getByRole('button', { name: /^Options/ }).click();
+  await page.getByLabel('Min', { exact: true }).fill('500');
+  await page.getByRole('button', { name: 'Close options' }).click();
+  await page.locator('textarea').fill('Create tickets');
+  await page.locator('textarea').press('ControlOrMeta+Enter');
+  await expect(page).toHaveURL(/\/result\/test-group/, { timeout: 15000 });
+  expect(payload.minimumOdds).toBe(500);
+  expect(payload.riskMode).toBe('LAGOS_LIFE');
+});
+
 test('Lagoslife expands compact prompt odds before submitting', async ({ page }) => {
   await mockApi(page); let payload: Record<string, unknown> = {};
   await page.route('**/api/slips/generate-from-prompt', route => { payload = route.request().postDataJSON(); return route.fulfill({ status: 202, json: { jobId: 'test-job', groupId: 'test-group', publicId: 'test-group' } }); });
@@ -464,6 +494,16 @@ test('Lagoslife expands compact prompt odds before submitting', async ({ page })
   expect(payload.minimumOdds).toBe(100); expect(payload.maximumOdds).toBe(5000000);
 });
 
+
+test('unreachable Min explains the slate maximum instead of packing below the floor', async ({ page }) => {
+  await mockApi(page);
+  const failed = { ...job, status: 'FAILED', outcome: { ...outcome, status: 'empty', generated: 0, failed: 10, errors: [{ code: 'SHORTAGE', message: 'No candidates within search budget.', retryable: false }] } };
+  await page.route('**/api/jobs/**', route => route.fulfill({ json: failed }));
+  await page.route('**/api/groups/test-group', route => route.fulfill({ json: { ...group, slips: [], job: failed, generationReport: { notices: [], diagnostics: { eligibleEvents: 200, foundSlips: 0, requestedSlips: 10, oddsBounds: { minimum: 1.3, maximum: 190, requestedFloor: 300, unreachableFloor: true } }, effectiveConfig: { minimumOdds: 300, maximumOdds: null } } } }));
+  await page.goto('/result/test-group?job=test-job');
+  await expect(page.getByText(/Requested ticket odds from 300\+ could not be reached with this slate/)).toBeVisible();
+  await expect(page.getByText(/pool max ~190/)).toBeVisible();
+});
 
 test('exact-odds shortage explains the constraint instead of claiming matches are missing', async ({ page }) => {
   await mockApi(page);

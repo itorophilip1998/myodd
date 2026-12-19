@@ -76,9 +76,9 @@ export function listingMarketIdsForMode(mode?: string | null) {
   return SYSTEM_LISTING_MARKET_IDS;
 }
 
-function withinStatsmanLegBand(odds: number, mode: string, market: BookmakerMarket, outcome: BookmakerOutcome) {
+function withinStatsmanLegBand(odds: number, mode: string, market: BookmakerMarket, outcome: BookmakerOutcome, ticketMinimum?: number | null) {
   const bandMode = mode === 'GAMBLER' || mode === 'JAPA' || mode === 'LAGOS_LIFE' ? mode : 'INVESTOR';
-  return withinModeSelectionOdds(odds, bandMode, market.marketName, outcome.outcomeName);
+  return withinModeSelectionOdds(odds, bandMode, market.marketName, outcome.outcomeName, ticketMinimum);
 }
 
 function withinOver15LegBand(odds: number) {
@@ -132,7 +132,7 @@ function ggspSelectionAllowed(market: BookmakerMarket, outcome: BookmakerOutcome
   return false;
 }
 
-export function systemSelectionAllowed(market: BookmakerMarket, outcome: BookmakerOutcome, mode?: string | null) {
+export function systemSelectionAllowed(market: BookmakerMarket, outcome: BookmakerOutcome, mode?: string | null, ticketMinimum?: number | null) {
   if (!['', '0', 'active', 'open'].includes((market.status ?? '').toLowerCase()) || !outcome.isActive) return false;
   const banned = `${market.marketName} ${outcome.outcomeName}`.toLowerCase();
   if (/\btackles?\b|goal[ -]?kicks?/i.test(banned) || ['900614', '900615', '900616', '900622', '900623', '900624'].includes(market.marketId)) {
@@ -143,7 +143,7 @@ export function systemSelectionAllowed(market: BookmakerMarket, outcome: Bookmak
   if (mode === 'GGSP_V11') return ggspSelectionAllowed(market, outcome);
   // Investor / Gambler / Japa / Lagos: exclusive list OR Statsman engine ticket markets.
   if (mode === 'INVESTOR' || mode === 'GAMBLER' || mode === 'JAPA' || mode === 'LAGOS_LIFE') {
-    if (!withinStatsmanLegBand(outcome.odds, mode, market, outcome)) return false;
+    if (!withinStatsmanLegBand(outcome.odds, mode, market, outcome, ticketMinimum)) return false;
     if (/half|minute|period|player|handicap|winner|1x2/i.test(market.marketName) && !/either half|or over|to score|2\s*up/i.test(market.marketName)) {
       return false;
     }
@@ -197,12 +197,12 @@ function statsmanSelectionAllowed(market: BookmakerMarket, outcome: BookmakerOut
   });
 }
 
-export function systemFixture(fixture: BookmakerFixture, mode?: string | null): BookmakerFixture {
+export function systemFixture(fixture: BookmakerFixture, mode?: string | null, ticketMinimum?: number | null): BookmakerFixture {
   return {
     ...fixture,
     markets: fixture.markets.map(market => ({
       ...market,
-      outcomes: market.outcomes.filter(outcome => systemSelectionAllowed(market, outcome, mode)),
+      outcomes: market.outcomes.filter(outcome => systemSelectionAllowed(market, outcome, mode, ticketMinimum)),
     })).filter(market => market.outcomes.length > 0),
   };
 }

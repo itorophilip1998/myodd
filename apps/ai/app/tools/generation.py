@@ -105,13 +105,8 @@ def generate_report(pool: list[ScoredSelection], config: Config, original: list[
             bounds = possible
         if len(extra) > len(candidates):
             candidates = extra
-    if config.allowOddsAdjustment and not needs_expansion and len(candidates) < config.numberOfSlips:
-        scoped = _high_odds_statsman_config(filtered, config) if high_odds_mode else config
-        candidates, bounds = search(
-            filtered, scoped, original, allow_nearest=True,
-            steer=high_odds_mode,
-            attempt_limit=24000 if high_odds_mode else None,
-        )
+    if config.allowOddsAdjustment and not needs_expansion and len(candidates) < config.numberOfSlips and not high_odds_mode:
+        candidates, bounds = search(filtered, config, original, allow_nearest=True)
     used_market_fallback = any(not matches_preference(ScoredSelection.model_validate(s), config) for c in candidates for s in c['selections'])
     used_related = sum(matches_related(ScoredSelection.model_validate(s), config) for c in candidates for s in c['selections'])
     if used_related:
@@ -128,12 +123,24 @@ def generate_report(pool: list[ScoredSelection], config: Config, original: list[
         notices.append('Specialty markets were ranked using bookmaker-implied estimates.')
     if any(s['modelVersion'] == 'odds-interval-v1' for c in candidates for s in c['selections']):
         notices.append('Interval results use margin-adjusted bookmaker probabilities, not a trained guarantee of match outcomes.')
+    if high_odds_mode:
+        candidates = [
+            candidate for candidate in candidates
+            if candidate['totalOdds'] + 1e-9 >= config.minimumOdds
+            and (config.maximumOdds is None or candidate['totalOdds'] <= config.maximumOdds + 1e-9)
+        ]
     adjusted = any(c['totalOdds'] < config.minimumOdds or (config.maximumOdds is not None and c['totalOdds'] > config.maximumOdds) for c in candidates)
     effective = config.model_copy(deep=True)
-    if adjusted:
+    if adjusted and config.allowOddsAdjustment and not high_odds_mode:
         effective.minimumOdds = min(config.minimumOdds, *(c['totalOdds'] for c in candidates))
         effective.maximumOdds = max(config.maximumOdds, *(c['totalOdds'] for c in candidates)) if config.maximumOdds is not None else None
         notices.append(f'Used your nearest-odds option: returned totals span {min(c["totalOdds"] for c in candidates):g}–{max(c["totalOdds"] for c in candidates):g}.')
+    elif adjusted:
+        candidates = [
+            candidate for candidate in candidates
+            if candidate['totalOdds'] + 1e-9 >= config.minimumOdds
+            and (config.maximumOdds is None or candidate['totalOdds'] <= config.maximumOdds + 1e-9)
+        ]
     if uses_system_plan(config) and len(candidates) < config.numberOfSlips:
         if config.riskMode == 'GOALS_DESK_V2':
             soft = (bounds or {}).get('goalsDeskSoftFloor') if isinstance(bounds, dict) else None
@@ -165,10 +172,21 @@ def generate_report(pool: list[ScoredSelection], config: Config, original: list[
             f'long tickets from {eligible_events} Statsman-eligible games (floor {config.minimumOdds:g}+, ≤20 legs). '
             'Widen the date range or wait for a deeper eligible slate — listing size alone is not enough after pick gates.'
         )
+    if high_odds_mode and isinstance(bounds, dict) and bounds.get('unreachableFloor'):
+        notices.append(
+            f'Requested ticket odds from {bounds.get("requestedFloor", config.minimumOdds):g}+ could not be reached '
+            f'with this slate (pool max ~{bounds.get("maximum", "?")}). '
+            'Change the match days or lower Min. Tickets below the requested floor were not created.'
+        )
     if len(candidates) < config.numberOfSlips:
         notices.append(f'Found {len(candidates)} of {config.numberOfSlips} requested unique combinations within the search budget.')
     if not candidates and bounds:
         notices.append(f'The eligible pool has theoretical odds bounds of {bounds["minimum"]:g}–{bounds["maximum"]:g} under your selection limits; intermediate totals are not guaranteed.')
+        if bounds.get('maximum') is not None and config.minimumOdds > bounds['maximum'] + 1e-9:
+            notices.append(
+                f'Requested ticket odds from {config.minimumOdds:g}+ could not be reached with this slate '
+                f'(pool max ~{bounds["maximum"]:g}). Change the match days or lower Min.'
+            )
     for candidate in candidates:
         for field in ('_rank', '_preferred', '_original', '_distance'):
             candidate.pop(field, None)

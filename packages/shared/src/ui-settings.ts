@@ -6,6 +6,7 @@ export const uiSettingsSchema = z.object({
   defaultMode: z.enum(['OVER15_MACHINE', 'GOALS_DESK_V2', 'GGSP_V11', 'INVESTOR', 'GAMBLER', 'JAPA', 'LAGOS_LIFE', 'BASKETBALL']).nullable(),
   defaultOperation: z.enum(['generate', 'split']),
   defaultTickets: z.number().int().min(1).max(10).nullable(),
+  defaultTicketsRandom: z.boolean().optional(),
   defaultGames: z.number().int().min(1).max(50).nullable(),
   defaultSplitParts: z.number().int().min(1).max(10).nullable(),
   defaultScope: z.enum(['prompt', 'original_only', 'upcoming']),

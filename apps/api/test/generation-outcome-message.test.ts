@@ -18,6 +18,16 @@ it('explains an exact-odds search failure without claiming the match pool is emp
   expect(message).toContain('wider odds range');
   expect(message).not.toContain('No eligible matches');
 });
+it('explains an unreachable ticket-odds floor without emitting tickets below Min', () => {
+  const message = generationOutcomeMessage(shortage, {
+    notices: ['Requested ticket odds from 300+ could not be reached with this slate (pool max ~190). Change the match days or lower Min. Tickets below the requested floor were not created.'],
+    diagnostics: { requestedSlips: 10, foundSlips: 0, eligibleEvents: 200, selectionPool: 200, oddsBounds: { minimum: 1.3, maximum: 190, requestedFloor: 300, unreachableFloor: true } },
+    effectiveConfig: generationConfigSchema.parse({ minimumOdds: 300, maximumOdds: null }),
+  });
+  expect(message).toContain('from 300+');
+  expect(message).toContain('pool max ~190');
+  expect(message).not.toContain('No eligible matches');
+});
 it('distinguishes bookmaker validation and connectivity failures from search shortages', () => {
   const withCode = (code: 'UNAVAILABLE_MARKET' | 'NETWORK_ERROR') => ({ ...shortage, status: 'failed' as const, errors: [{ code, message: '', retryable: true }] });
   expect(generationOutcomeMessage(withCode('UNAVAILABLE_MARKET'), report(101))).toContain('could not be confirmed');

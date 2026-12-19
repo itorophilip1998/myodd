@@ -10,7 +10,7 @@ function setup(booking: any, completedTasks: string[] = []) {
     settleBooking: vi.fn().mockResolvedValue(undefined),
     fixturesForValidation: vi.fn().mockResolvedValue(undefined),
   };
-  const prisma = { trainingEvent: { findUnique: vi.fn().mockResolvedValue(null) }, generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ completedTasks }) } };
+  const prisma = { trainingEvent: { findUnique: vi.fn().mockResolvedValue(null) }, generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ completedTasks, requestedCount: 10 }) }, generatedSlip: { count: vi.fn().mockResolvedValue(0) } };
   const validator = { validate: vi.fn().mockResolvedValue(selections) };
   const worker = new CreateBookingProcessor(bookmaker as any, slips as any, prisma as any, validator as any);
   return { worker, bookmaker, slips, validator, prisma };

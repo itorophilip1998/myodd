@@ -60,11 +60,12 @@ class AgentTests(unittest.TestCase):
     @patch('app.agents.base.recent_matches', return_value=[])
     def test_mode_routes_generate_with_correct_band_and_tools(self, history, trends, _statsman_filter):
         fixtures = []
-        for i in range(24):
+        # 40 games at ≤1.30 so Lagos can still clear 100 inside SportyBet's 20-leg share cap.
+        for i in range(40):
             f = fixture(str(i))
             for market in f.markets:
                 for outcome in market.outcomes:
-                    outcome.odds = 1.10 + (i % 24) / 100
+                    outcome.odds = 1.30
             fixtures.append(f.model_dump(mode='json'))
         with TestClient(app) as client:
             for mode, slug, low, high in [

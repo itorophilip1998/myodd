@@ -32,9 +32,9 @@ it('persists generated tickets as drafts and keeps the original expiry of reused
   const { SlipsService } = await import('../src/slips/slips.service');
   const firstSeenAt = new Date(Date.now() - 6 * 86400000);
   const create = vi.fn();
-  const tx = { slipGroup: { updateMany: vi.fn() }, trainingEvent: { create: vi.fn() }, generationJob: { updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+  const tx = { slipGroup: { updateMany: vi.fn(), findUnique: vi.fn().mockResolvedValue({ ownerId: null, creatorScope: null }) }, trainingEvent: { create: vi.fn() }, generationJob: { updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'job', total: 1, progress: 1, failedCount: 0 }), update: vi.fn() },
-    generatedSlip: { create }, bookingCode: { findUnique: vi.fn().mockResolvedValue({ firstSeenAt }), upsert: vi.fn() } };
+    generatedSlip: { create, count: vi.fn().mockResolvedValue(0), findFirst: vi.fn().mockResolvedValue(null) }, bookingCode: { findUnique: vi.fn().mockResolvedValue({ firstSeenAt }), upsert: vi.fn() } };
   const prisma = { $transaction: (fn: any) => fn(tx) };
   const service = new SlipsService({} as any, {} as any, {} as any, {} as any, prisma as any, {} as any, {} as any);
   const picks: any[] = [{ eventId: '1', marketId: '1', outcomeId: '1', odds: 1.5, confidence: 60, probability: .6, modelVersion: 'odds-v2' }];

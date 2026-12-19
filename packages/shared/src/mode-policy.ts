@@ -6,6 +6,39 @@ export const MIN_SELECTION_ODDS = 1.1;
 /** Preflight ceiling for requests outside Lagoslife Mode, which has no product maximum. */
 export const MAX_TICKET_ODDS = 10_000;
 
+/** SportyBet share/create rejects slips with more selections than this. */
+export const SPORTYBET_SHARE_MAX_LEGS = 20;
+
+/**
+ * Highest combined ticket odds a mode can pack under SportyBet's leg cap and that mode's
+ * default per-game odds ceiling (e.g. Lagos/Japa: 1.35^20 ≈ 404).
+ */
+export function maxPackableTicketOdds(mode?: string | null): number | null {
+  if (!mode) return null;
+  const bounds = MODE_SELECTION_ODDS[mode as keyof typeof MODE_SELECTION_ODDS];
+  if (!bounds || bounds.maximum == null) return null;
+  return Math.floor(bounds.maximum ** SPORTYBET_SHARE_MAX_LEGS);
+}
+
+/** Lagoslife keeps 1.35 legs unless a higher Min needs a higher per-game ceiling to pack in 20 games. */
+export function lagosLifeLegOddsMax(ticketMinimum?: number | null): number {
+  const base = MODE_SELECTION_ODDS.LAGOS_LIFE.maximum;
+  if (ticketMinimum == null || !Number.isFinite(ticketMinimum) || ticketMinimum <= base ** SPORTYBET_SHARE_MAX_LEGS) {
+    return base;
+  }
+  const needed = ticketMinimum ** (1 / SPORTYBET_SHARE_MAX_LEGS);
+  // Mixed Statsman legs rarely all sit on the 20-leg root, so leave headroom above that root.
+  return Math.ceil((Math.max(needed + 0.08, needed * 1.06)) * 100 - 1e-9) / 100;
+}
+
+/** Message when a requested ticket-odds floor is above what the mode can pack. Lagoslife accepts any Min. */
+export function unpackableMinOddsMessage(minimum: number, mode?: string | null): string | null {
+  if (mode === 'LAGOS_LIFE') return null;
+  const cap = maxPackableTicketOdds(mode);
+  if (cap == null || !Number.isFinite(minimum) || minimum <= cap) return null;
+  return `Minimum ticket odds cannot exceed ${cap} for this mode (SportyBet ${SPORTYBET_SHARE_MAX_LEGS} games × per-game ceiling). Lower Min or change mode.`;
+}
+
 /** Best-effort parse of ticket odds from a free-text prompt for preflight checks. */
 export function previewOddsFromPrompt(instruction: string): { minimum: number; maximum: number | null } | null {
   const text = instruction.trim()
@@ -100,11 +133,12 @@ export function withinModeOdds(odds: number, mode?: string | null) {
   return !!bounds && odds >= bounds.minimum && (bounds.maximum === null || odds <= bounds.maximum);
 }
 
-export function selectionOddsBounds(mode?: string | null, marketName = '', outcomeName = '') {
+export function selectionOddsBounds(mode?: string | null, marketName = '', outcomeName = '', ticketMinimum?: number | null) {
   if (!mode) return { minimum: MIN_SELECTION_ODDS, maximum: null as number | null };
   const bounds = MODE_SELECTION_ODDS[mode as keyof typeof MODE_SELECTION_ODDS];
   if (!bounds) return { minimum: MIN_SELECTION_ODDS, maximum: null };
   let maximum: number | null = bounds.maximum;
+  if (mode === 'LAGOS_LIFE') maximum = lagosLifeLegOddsMax(ticketMinimum);
   if ((mode === 'INVESTOR' || mode === 'GAMBLER') && isExtendedLegOddsMarket(marketName, outcomeName)) {
     maximum = INVESTOR_EXTENDED_LEG_ODDS_MAX;
   }
@@ -114,9 +148,9 @@ export function selectionOddsBounds(mode?: string | null, marketName = '', outco
   return { minimum: bounds.minimum, maximum };
 }
 
-export function withinModeSelectionOdds(odds: number, mode?: string | null, marketName = '', outcomeName = '') {
+export function withinModeSelectionOdds(odds: number, mode?: string | null, marketName = '', outcomeName = '', ticketMinimum?: number | null) {
   if (!Number.isFinite(odds)) return false;
-  const { minimum, maximum } = selectionOddsBounds(mode, marketName, outcomeName);
+  const { minimum, maximum } = selectionOddsBounds(mode, marketName, outcomeName, ticketMinimum);
   return odds >= minimum && (maximum === null || odds <= maximum);
 }
 

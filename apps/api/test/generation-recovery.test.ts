@@ -10,7 +10,7 @@ function setup() {
   const fixtures = picks.map(pick => ({ eventId: pick.eventId, kickoffAt, markets: [] }));
   const bookmaker = { getFixtures: vi.fn().mockResolvedValue(fixtures), getBooking: vi.fn().mockResolvedValue({ code: 'SOURCE123', selections: picks }), createBooking: vi.fn() };
   const catalog = { master: vi.fn().mockResolvedValue({ code: 'STALE', booking: { selections: [] } }), remember: vi.fn() };
-  const prisma = { generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ status: 'PENDING' }), update: vi.fn().mockResolvedValue({}) }, slipGroup: { update: vi.fn().mockResolvedValue({}) }, trainingEvent: { create: vi.fn().mockResolvedValue({}) }, $transaction: (values: unknown[]) => Promise.all(values) };
+  const prisma = { generationJob: { findUniqueOrThrow: vi.fn().mockResolvedValue({ status: 'PENDING' }), update: vi.fn().mockResolvedValue({}) }, slipGroup: { update: vi.fn().mockResolvedValue({}) }, generatedSlip: { findMany: vi.fn().mockResolvedValue([]) }, trainingEvent: { create: vi.fn().mockResolvedValue({}) }, $transaction: (values: unknown[]) => Promise.all(values) };
   const ai = { modelInfo: vi.fn().mockResolvedValue({}), parse: vi.fn().mockResolvedValue(generationConfigSchema.parse({ fixtureMode: 'original_only', preserveOriginalSelections: true })), generate: vi.fn().mockImplementation(async (_fixtures, config) => ({ effectiveConfig: config, notices: [], needsExpansion: false, pool: [], candidates: [{ selections: picks, slipScore: 1 }], diagnostics: {} })) };
   const validator = { validate: vi.fn().mockResolvedValue(picks) };
   const service = new SlipsService(bookmaker as any, { cacheScores: vi.fn() } as any, ai as any, validator as any, prisma as any, catalog as any, {} as any);
