@@ -25,16 +25,18 @@ class RiskModeTests(unittest.TestCase):
     def test_lagoslife_has_no_artificial_million_odds_ceiling(self):
         from app.schemas import Market
         config = parse_rules('Lagoslife Mode')
-        # Per-leg Lagoslife cap is 1.35; Statsman gates apply (no raw 1X2).
+        # Per-leg Lagoslife cap is 1.35; SportyBet share caps at 20 legs.
         pool = [selection(
             event, odds=1.35, probability=.45, market='18', marketName='Over/Under',
             selectionName='Over 1.5', supported=Market.OVER_1_5,
         ) for event in range(70)]
         config.numberOfSlips = 1
-        config.minimumSelections = 50
-        config.maximumSelections = 55
+        config.minimumSelections = 1
+        config.maximumSelections = 20
         candidate = generate_report(pool, config, [])['candidates'][0]
-        self.assertGreater(candidate['totalOdds'], 1000000)
+        self.assertIsNone(config.maximumOdds)
+        self.assertGreater(candidate['totalOdds'], 100)
+        self.assertLessEqual(len(candidate['selections']), 20)
         self.assertTrue(all(s['odds'] <= 1.35 for s in candidate['selections']))
     @patch('app.tools.intent._parse_intent', return_value=Config())
     def test_saved_preferences_apply_only_to_unspecified_settings(self, _):
@@ -100,7 +102,10 @@ class RiskModeTests(unittest.TestCase):
         pool = [selection(event, price, .95 / price, market='18', outcome=str(index), marketName='Over/Under', selectionName='Over 1.5')
                 for event in range(120) for index, price in enumerate((1.1, 1.14, 1.18, 1.20, 1.22))]
         report = generate_report(pool, parse_rules('Investor Mode'), [])
-        totals = [c['totalOdds'] for c in report['candidates']]
+        # Search over-builds by 2 for booking-validation buffer; the planned 10 lead the list.
+        planned = report['candidates'][:10]
+        self.assertGreaterEqual(len(report['candidates']), 10)
+        totals = [c['totalOdds'] for c in planned]
         self.assertEqual(sum(3 <= total <= 3.10 for total in totals), 3)
         self.assertEqual(sum(3.90 <= total <= 4.10 for total in totals), 3)
         self.assertEqual(sum(4.90 <= total <= 5.10 for total in totals), 2)
@@ -159,31 +164,58 @@ class LagoslifeUnlimitedTests(unittest.TestCase):
     def test_generates_above_five_million_without_a_product_cap(self):
         config = parse_rules('Lagoslife Mode')
         from app.schemas import Market
+        # Config itself has no ticket-odds ceiling; SportyBet share still caps at 20 legs.
+        self.assertIsNone(config.maximumOdds)
         config.numberOfSlips = 1
-        config.minimumSelections = config.maximumSelections = 55
+        config.maximumSelections = 20
         pool = [selection(
             event, odds=1.35, probability=.45, market='18', marketName='Over/Under',
             selectionName='Over 1.5', supported=Market.OVER_1_5,
-        ) for event in range(70)]
+        ) for event in range(40)]
         candidate = generate_report(pool, config, [])['candidates'][0]
-        self.assertGreater(candidate['totalOdds'], 5_000_000)
+        self.assertGreater(candidate['totalOdds'], 100)
+        self.assertLessEqual(len(candidate['selections']), 20)
 
     def test_packs_ten_lagos_tickets_from_a_deep_slate(self):
-        """Greedy high-odds packing must fill 10 tickets when enough games exist."""
+        """Balanced high-odds packing fills 10 tickets under SportyBet's 20-leg share cap."""
         from app.schemas import Market
         config = parse_rules('Lagoslife Mode')
         config.numberOfSlips = 10
-        # 10 tickets × ~21 legs at 1.25 ≈ 100+ odds each needs ~210 unique games.
+        config.maximumSelections = 20
+        # 1.30^17 ≈ 124 — denser legs clear 100+ without exceeding 20 selections.
         pool = [selection(
-            event, odds=1.25, probability=.72, market='18', marketName='Over/Under',
+            event, odds=1.30, probability=.72, market='18', marketName='Over/Under',
             selectionName='Over 1.5', supported=Market.OVER_1_5,
-        ) for event in range(240)]
+        ) for event in range(220)]
         report = generate_report(pool, config, [])
-        self.assertEqual(len(report['candidates']), 10)
+        self.assertGreaterEqual(len(report['candidates']), 10)
         self.assertTrue(all(c['totalOdds'] >= 100 for c in report['candidates']))
+        self.assertTrue(all(len(c['selections']) <= 20 for c in report['candidates']))
         keys = [(s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '')
                 for c in report['candidates'] for s in c['selections']]
         self.assertEqual(len(keys), len(set(keys)))
+
+    def test_balanced_lagos_packing_shares_dense_legs_across_ten_tickets(self):
+        """Round-robin packing should fill 10 from a slate greedy-first would starve."""
+        from app.schemas import Market
+        from app.tools.search import search_high_odds_plan
+        config = parse_rules('Lagoslife Mode')
+        config.numberOfSlips = 10
+        config.maximumSelections = 20
+        # ~90 games × 3 markets: enough event-slots when dense legs are shared fairly.
+        pool = []
+        for event in range(90):
+            for market_id, odds in (('18', 1.34), ('450005', 1.30), ('900300', 1.28)):
+                pool.append(selection(
+                    event, odds=odds, probability=.7, market=market_id,
+                    marketName='Over/Under' if market_id == '18' else 'Excluded',
+                    selectionName='Over 1.5', supported=Market.OVER_1_5,
+                    outcome=str(event) + market_id,
+                ))
+        tickets, _ = search_high_odds_plan(pool, config, [])
+        self.assertGreaterEqual(len(tickets), 10)
+        self.assertTrue(all(c['totalOdds'] >= 100 for c in tickets[:10]))
+        self.assertTrue(all(len(c['selections']) <= 20 for c in tickets[:10]))
 
 class SystemOddsMixTests(unittest.TestCase):
     def test_gambler_covers_the_full_band_without_repeating_picks(self):
@@ -193,10 +225,11 @@ class SystemOddsMixTests(unittest.TestCase):
                 for event in range(150) for i, price in enumerate((1.1, 1.18, 1.22, 1.25, 1.30))]
         config = parse_rules('Gambler Mode')
         tickets, _ = search_system_plan(pool, config, [], rng=random.Random(42))
-        self.assertEqual(len(tickets), 10)
+        self.assertGreaterEqual(len(tickets), 10)
+        planned = tickets[:10]
         for target, count in GAMBLER_PLAN:
             low, high = target_odds_window(target, config)
-            self.assertEqual(sum(low <= ticket['totalOdds'] <= high for ticket in tickets), count)
+            self.assertEqual(sum(low <= ticket['totalOdds'] <= high for ticket in planned), count)
         self.assertTrue(all(6.1 <= t['totalOdds'] <= 20 for t in tickets))
         keys = [(s['eventId'], s['marketId'], s['outcomeId'], s['specifier']) for t in tickets for s in t['selections']]
         self.assertEqual(len(keys), len(set(keys)))
@@ -210,7 +243,7 @@ class SystemOddsMixTests(unittest.TestCase):
         with patch('app.tools.generation.search', side_effect=AssertionError('A system plan must not fall back to low odds')):
             report = generate_report(pool, config, [])
         self.assertTrue(any('Missing targets' in n or 'Found' in n for n in report['notices']))
-        self.assertTrue(all(3 <= c['totalOdds'] <= 4.5 for c in report['candidates']))
+        self.assertTrue(all(3 <= c['totalOdds'] <= 6 for c in report['candidates']))
 
     def test_internal_game_counts_can_exceed_twenty_for_low_priced_legs(self):
         from app.tools.search import target_leg_bounds

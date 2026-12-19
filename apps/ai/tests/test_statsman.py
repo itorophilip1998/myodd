@@ -173,16 +173,27 @@ class StatsmanPickTests(unittest.TestCase):
             corners_lam=5, corners_mu=4, shots_lam=12, shots_mu=10, sot_lam=4, sot_mu=3,
             league_key='', covered=False,
         )
-        # No book-implied admits when uncovered — short or long.
-        short = selection(confidence=90, odds=1.20, probability=.90)
-        self.assertFalse(keep_statsman_pick(short, fc))
-        long = selection(confidence=90, odds=1.35, probability=.90)
-        self.assertFalse(keep_statsman_pick(long, fc))
+        # Uncovered: match goals / BTTS / DC may pass on book confidence; sides/team totals stay out.
+        match_o15 = selection(
+            marketId='18', marketName='Over/Under', selectionName='Over 1.5',
+            specifier='total=1.5', supportedMarket=Market.OVER_1_5, confidence=80, odds=1.20, probability=.80,
+        )
+        self.assertTrue(keep_statsman_pick(match_o15, fc))
+        weak_o15 = selection(
+            marketId='18', marketName='Over/Under', selectionName='Over 1.5',
+            specifier='total=1.5', supportedMarket=Market.OVER_1_5, confidence=70, odds=1.20, probability=.70,
+        )
+        self.assertFalse(keep_statsman_pick(weak_o15, fc))
         over05 = selection(
             marketId='19', marketName='Home team total goals', selectionName='Over 0.5',
-            specifier='total=0.5', supportedMarket=Market.OTHER, confidence=80, odds=1.20,
+            specifier='total=0.5', supportedMarket=Market.OTHER, confidence=90, odds=1.20,
         )
         self.assertFalse(keep_statsman_pick(over05, fc))
+        shots = selection(
+            marketId='200', marketName='Total shots', selectionName='Over 20.5',
+            specifier='total=20.5', supportedMarket=Market.OTHER, confidence=90, odds=1.22,
+        )
+        self.assertFalse(keep_statsman_pick(shots, fc))
 
     def test_side_band_to_score_uses_over_05_or_clean_sheet(self):
         fc = Forecast(
@@ -478,16 +489,25 @@ class StatsmanPickTests(unittest.TestCase):
         model = StatsmanModel(DATA) if (DATA / 'E0.csv').exists() else None
         if model is None:
             self.skipTest('no data')
-        long = selection(
+        # Default selection() is match Over 2.5 — uncovered soft-admit may keep that.
+        # Team / count markets on uncovered leagues must still be dropped.
+        team = selection(
             homeTeam='Unknown FC', awayTeam='Ghost Utd', league='Fantasy League',
-            confidence=90, odds=1.50, probability=.90,
+            marketId='19', marketName='Home team total goals', selectionName='Over 0.5',
+            specifier='total=0.5', supportedMarket=Market.OTHER, confidence=90, odds=1.20, probability=.90,
         )
-        short = selection(
+        shots = selection(
             homeTeam='Unknown FC', awayTeam='Ghost Utd', league='Fantasy League',
-            confidence=90, odds=1.18, probability=.90,
+            marketId='200', marketName='Total shots', selectionName='Over 20.5',
+            specifier='total=20.5', supportedMarket=Market.OTHER, confidence=90, odds=1.22, probability=.90,
         )
-        kept = apply_statsman_ticket_filter([long, short], model)
+        kept = apply_statsman_ticket_filter([team, shots], model)
         self.assertEqual(kept, [])
+        goals = selection(
+            homeTeam='Unknown FC', awayTeam='Ghost Utd', league='Fantasy League',
+            confidence=90, odds=1.20, probability=.90,
+        )
+        self.assertEqual(len(apply_statsman_ticket_filter([goals], model)), 1)
 
     def test_exclusive_list_markets_use_statsman_probabilities(self):
         model = StatsmanModel(DATA) if (DATA / 'E0.csv').exists() else None

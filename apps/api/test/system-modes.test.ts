@@ -85,15 +85,16 @@ it('covers games beyond the first 100 from the provided-option listing and share
   const provider = { getFixtures: vi.fn(async (query: any) => query.eventIds ? query.eventIds.map((id: string) => games.find(g => g.eventId === id)) : games.slice((query.pageNum - 1) * 100, query.pageNum * 100)) };
   const loader = new SystemFixtureLoader(provider as any);
   const [investor, gambler] = await Promise.all([loader.load(window), loader.load(window)]);
-  expect(investor.fixtures).toHaveLength(350);
+  // Default mode stops once ~80 in-window games are listed (after the minimum football pages).
+  expect(investor.fixtures).toHaveLength(200);
   expect(gambler.fixtures).toEqual(investor.fixtures);
-  expect(investor.fixtures.some(g => g.eventId === '349')).toBe(true);
+  expect(investor.fixtures.some(g => g.eventId === '199')).toBe(true);
   expect(investor.fixtures.some(g => g.eventId === '1000')).toBe(false);
   expect(investor.coverage.leagues).toBe(20);
   const calls = provider.getFixtures.mock.calls.length;
   await loader.load(window);
   expect(provider.getFixtures).toHaveBeenCalledTimes(calls);
-  expect(provider.getFixtures.mock.calls.filter(([q]) => q.pageNum)).toHaveLength(4);
+  expect(provider.getFixtures.mock.calls.filter(([q]) => q.pageNum)).toHaveLength(2);
   expect(provider.getFixtures.mock.calls.every(([q]) => q.systemOnly && !q.eventIds)).toBe(true);
   expect(provider.getFixtures.mock.calls.find(([q]) => q.pageNum)?.[0].marketIds).toEqual(SYSTEM_LISTING_MARKET_IDS);
   expect(SYSTEM_LISTING_MARKET_IDS).toEqual(expect.arrayContaining(['10', '18', '19', '20', '139', '166', '167', '168', '450004', '900300', '900301', '900304', '900305']));

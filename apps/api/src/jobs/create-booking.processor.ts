@@ -41,6 +41,12 @@ export class CreateBookingProcessor extends WorkerHost {
     const data = job.data as BookingJob & { confirmed?: { booking: BookmakerBooking; selections: ScoredSelection[] } };
     const current = await this.prisma.generationJob.findUniqueOrThrow({ where: { id: data.jobId } });
     if (current.completedTasks.includes(job.id!)) return;
+    const wanted = Math.max(1, data.config.numberOfSlips || current.requestedCount || 10);
+    const alreadySaved = await this.prisma.generatedSlip.count({ where: { groupId: data.groupId } });
+    if (alreadySaved >= wanted) {
+      await this.slips.settleBooking(job.id!, { ...data, skipSurplus: true });
+      return;
+    }
     if (data.confirmed) {
       // A database retry saves the already accepted code, without creating another upstream booking.
       await this.slips.settleBooking(job.id!, data, data.confirmed.booking, data.confirmed.selections);
@@ -61,8 +67,15 @@ export class CreateBookingProcessor extends WorkerHost {
     let bookingStarted = false;
     let accepted: { booking: BookmakerBooking; selections: ScoredSelection[] };
     try {
-      const listing = await this.slips.fixturesForValidation(data.config);
-      const selections = await this.validator.validate(data.selections, data.config, listing, fixtures => this.slips.audit(data, 'VALIDATION_SNAPSHOT', { taskId: job.id, fixtures }, `${job.id}:validation:${job.attemptsMade}`));
+      // Reuse the listing snapshot (corners / excluded goals live there). Per-event boards omit them.
+      // Pass ticket selections so any rate-limit gaps can be backfilled by event id.
+      const listing = await this.slips.fixturesForValidation(data.config, data.selections);
+      const selections = await this.validator.validate(
+        data.selections,
+        data.config,
+        listing,
+        fixtures => this.slips.audit(data, 'VALIDATION_SNAPSHOT', { taskId: job.id, fixtures }, `${job.id}:validation:${job.attemptsMade}`),
+      );
       if (!selections) throw new Error('Selections no longer satisfy market availability or requested filters');
       await this.slips.audit(data, 'BOOKING_ATTEMPT', { taskId: job.id, selections, timestamp: new Date().toISOString() });
       // A durable write barrier prevents worker restarts from blindly repeating a provider POST.
@@ -80,7 +93,14 @@ export class CreateBookingProcessor extends WorkerHost {
         return { ...s, odds: accepted.odds };
       });
       const totalOdds = Math.round(confirmed.reduce((n, s) => n * s.odds!, 1) * 100) / 100;
-      if (!withinModeOdds(totalOdds, data.config.riskMode) || totalOdds < data.config.minimumOdds || (data.config.maximumOdds != null && totalOdds > data.config.maximumOdds)) throw new Error('Confirmed odds are outside requested range');
+      // 3% floor slack matches slip validation — Lagos packs land just over 100 and prices move.
+      const floor = data.config.minimumOdds * 0.97;
+      if (totalOdds < floor || (data.config.maximumOdds != null && totalOdds > data.config.maximumOdds)) {
+        throw new Error('Confirmed odds are outside requested range');
+      }
+      if (data.config.riskMode && totalOdds >= data.config.minimumOdds && !withinModeOdds(totalOdds, data.config.riskMode)) {
+        throw new Error('Confirmed odds are outside requested range');
+      }
       accepted = { booking, selections: confirmed };
     } catch (error) {
       const failure = generationFailure(error, bookingStarted);

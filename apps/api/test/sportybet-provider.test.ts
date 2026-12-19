@@ -17,6 +17,18 @@ it('reads a newly created booking when share POST returns only its code', async 
   expect(booking.selections[0].odds).toBe(1.5);
 });
 
+it('rejects share payloads above SportyBet\'s 20-leg limit before posting', async () => {
+  const client = { regionCode: 'ng', post: vi.fn() };
+  const selections = Array.from({ length: 21 }, (_, i) => ({
+    eventId: String(i), marketId: '1', outcomeId: '1', specifier: '',
+  }));
+  await expect(new SportyBetProvider(client as any).createBooking(selections)).rejects.toMatchObject({
+    message: expect.stringContaining('more than 20 selections'),
+    code: 'BAD_REQUEST',
+  });
+  expect(client.post).not.toHaveBeenCalled();
+});
+
 it('bypasses cached event data for an explicit result check', async () => {
   const client = { regionCode: 'ng', get: vi.fn().mockResolvedValue({
     eventId: 'event', estimateStartTime: Date.UTC(2026, 0, 1), matchStatus: 'Finished', setScore: '2:1',

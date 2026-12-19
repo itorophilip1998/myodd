@@ -20,10 +20,11 @@ class FastSearchTests(unittest.TestCase):
         for mode in ('Investor Mode', 'Gambler Mode'):
             config = parse_rules(mode)
             tickets, _ = search_system_plan(pool, config, [], rng=random.Random(42))
-            self.assertEqual(len(tickets), 10)
+            self.assertGreaterEqual(len(tickets), 10)
+            planned = tickets[:10]
             for target, count in mode_plan(config):
                 low, high = target_odds_window(target, config)
-                self.assertEqual(sum(low <= t['totalOdds'] <= high for t in tickets), count)
+                self.assertEqual(sum(low <= t['totalOdds'] <= high for t in planned), count)
             keys = [(s['eventId'], s['marketId'], s['outcomeId'], s['specifier']) for t in tickets for s in t['selections']]
             self.assertEqual(len(keys), len(set(keys)))
 

@@ -50,7 +50,7 @@ Daily loading requests the exclusive SportyBet IDs (Double Chance, total/team go
 
 Every listed market is matched against the approved list and the leg band (1.10–1.30 default; corners / shots / 1·over / 2·over ≤1.38). Unsupported options are removed before scoring. Coverage records include listed games, day games, leagues, games with approved options and unavailable pages.
 
-Investor and Gambler share a short-lived, bounded daily snapshot and concurrent requests share in-flight loading. Cached snapshots are filtered against the current time again before use. Live/started fixtures never become selectable merely because they were cached. The current provider rate/concurrency controls and fresh pre-booking availability/price checks remain in place.
+Investor and Gambler share a short-lived, bounded daily snapshot and concurrent requests share in-flight loading. Listing pages use the normal Redis TTL and stop once the mode has enough in-window games (Investor/Gambler ~110, Japa/Lagos ~170). Japa/Lagos open a multi-day horizon before the first crawl so thin days do not trigger a second full SportyBet pass. Cached snapshots are filtered against the current time again before use. Live/started fixtures never become selectable merely because they were cached. Pre-booking availability/price checks still bypass listing caches.
 
 Recent-score history refreshes in the background, once per worker at a time. Requests immediately use fresh cached history or explicitly tagged bookmaker-based estimates when history is unavailable; they do not wait for 30 history pages. Learning still records the actual numerical source/version used by each prediction.
 

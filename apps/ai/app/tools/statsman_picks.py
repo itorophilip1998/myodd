@@ -436,7 +436,14 @@ def statsman_market_allowed(market_id: str, market_name: str, specifier: str, ou
     return False
 
 
-def keep_statsman_pick(selection: ScoredSelection, forecast: Forecast) -> bool:
+def _volume_floors(mode: str | None) -> tuple[float, float, float]:
+    """Japa / Lagos need many more eligible games to clear 10×≤20-leg tickets."""
+    if mode in ('JAPA', 'LAGOS_LIFE'):
+        return 72.0, 72.0, 68.0
+    return GOALS_FLOOR, COUNT_FLOOR, EXCLUDED_FLOOR
+
+
+def keep_statsman_pick(selection: ScoredSelection, forecast: Forecast, mode: str | None = None) -> bool:
     """True when this scored outcome may enter a Statsman-gated ticket."""
     if removed_specialty_market(selection.marketId, selection.marketName, selection.selectionName):
         return False
@@ -449,22 +456,32 @@ def keep_statsman_pick(selection: ScoredSelection, forecast: Forecast) -> bool:
         return False
     conf = selection.confidence
     side, band = _side_band(forecast)
+    goals_floor, count_floor, excluded_floor = _volume_floors(mode)
+    high_odds = mode in ('JAPA', 'LAGOS_LIFE')
 
-    # No domestic CSV for this fixture — skip (no book-implied admits).
+    # Uncovered domestic CSV: still admit strong match goals / BTTS / DC from book confidence
+    # so Investor/Japa/Gambler/Lagos can fill 10 tickets on thin covered-league days.
+    # Japa/Lagos also admit high-confidence corners/shots so long tickets can clear 100+.
     if not forecast.covered:
+        if _is_exact_goals(selection):
+            return False
+        if _is_goals_market(selection) and conf >= goals_floor:
+            return True
+        if high_odds and _is_count_market(selection) and conf >= max(count_floor, 80.0):
+            return True
         return False
 
     if _is_exact_goals(selection):
         # Exact-hit goals are never ticketed; excluded-goals still needs the inverted floor.
         if not re.search(r'\bexcluded\b', _name(selection)):
             return False
-        return conf >= EXCLUDED_FLOOR
+        return conf >= excluded_floor
 
     if _is_goals_market(selection):
-        return conf >= GOALS_FLOOR
+        return conf >= goals_floor
 
     if _is_count_market(selection):
-        if conf >= COUNT_FLOOR:
+        if conf >= count_floor:
             return True
         # Soft shots/SOT: Sporty listed +1…+3 above O20.5 / O7.5 while soft still ≥84%.
         return match_shots_soft_map(selection, forecast) is not None
@@ -509,7 +526,11 @@ def keep_statsman_pick(selection: ScoredSelection, forecast: Forecast) -> bool:
     return False
 
 
-def apply_statsman_ticket_filter(pool: list[ScoredSelection], model: StatsmanModel) -> list[ScoredSelection]:
+def apply_statsman_ticket_filter(
+    pool: list[ScoredSelection],
+    model: StatsmanModel,
+    mode: str | None = None,
+) -> list[ScoredSelection]:
     kept: list[ScoredSelection] = []
     for selection in pool:
         class _F:
@@ -519,7 +540,7 @@ def apply_statsman_ticket_filter(pool: list[ScoredSelection], model: StatsmanMod
             league = selection.league
 
         forecast = model.forecast(_F())
-        if not keep_statsman_pick(selection, forecast):
+        if not keep_statsman_pick(selection, forecast, mode=mode):
             continue
         soft = match_shots_soft_map(selection, forecast)
         if soft is not None:

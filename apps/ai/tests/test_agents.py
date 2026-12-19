@@ -55,7 +55,7 @@ class AgentTests(unittest.TestCase):
                     self.assertIn(f'riskMode={expected}', post.call_args.kwargs['json']['messages'][0]['content'])
                     self.assertEqual(response.json()['riskMode'], expected)
 
-    @patch('app.tools.statsman_picks.apply_statsman_ticket_filter', side_effect=lambda pool, model: pool)
+    @patch('app.tools.statsman_picks.apply_statsman_ticket_filter', side_effect=lambda pool, model, mode=None: pool)
     @patch('app.agents.base.apply_match_trends', side_effect=lambda pool, matches: (pool, 'Test trend tool'))
     @patch('app.agents.base.recent_matches', return_value=[])
     def test_mode_routes_generate_with_correct_band_and_tools(self, history, trends, _statsman_filter):

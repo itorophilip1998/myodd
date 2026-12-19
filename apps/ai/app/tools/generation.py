@@ -2,6 +2,7 @@
 from app.schemas import Config, ScoredSelection, Selection
 from .selections import eligible, matches_preference, matches_related
 from .search import (
+    SPORTYBET_SHARE_MAX_LEGS,
     mode_plan,
     search,
     search_high_odds_plan,
@@ -14,18 +15,17 @@ from .search import (
 
 
 def _high_odds_statsman_config(stage, config: Config) -> Config:
-    """Japa / Lagos need long tickets; random 1–N legs almost never clears 20–100+ odds."""
+    """Japa / Lagos need long tickets, but SportyBet share rejects more than ~20 legs."""
     if config.riskMode not in ('JAPA', 'LAGOS_LIFE') or not stage:
         return config
     high = config.maximumOdds if config.maximumOdds is not None else 1e6
     least, most = target_leg_bounds(stage, config.minimumOdds, high)
     events = len({s.eventId for s in stage})
-    # Honour an explicit high max (Lagos can exceed 50 legs); otherwise keep room above the floor.
     least = max(config.minimumSelections, least)
-    most = max(config.maximumSelections, most, least)
+    most = min(SPORTYBET_SHARE_MAX_LEGS, max(config.maximumSelections, most, least))
     if events:
-        least = min(least, events)
-        most = min(most, events)
+        least = min(least, events, SPORTYBET_SHARE_MAX_LEGS)
+        most = min(most, events, SPORTYBET_SHARE_MAX_LEGS)
     if least > most:
         least = most
     return config.model_copy(update={'minimumSelections': least, 'maximumSelections': most})
@@ -162,8 +162,8 @@ def generate_report(pool: list[ScoredSelection], config: Config, original: list[
         mode_label = (config.riskMode or '').replace('_', ' ').title()
         notices.append(
             f'{mode_label} packed {len(candidates)} of {config.numberOfSlips} '
-            f'long tickets from {eligible_events} eligible games (floor {config.minimumOdds:g}+). '
-            'A deeper multi-day slate is needed to fill the rest.'
+            f'long tickets from {eligible_events} Statsman-eligible games (floor {config.minimumOdds:g}+, ≤20 legs). '
+            'Widen the date range or wait for a deeper eligible slate — listing size alone is not enough after pick gates.'
         )
     if len(candidates) < config.numberOfSlips:
         notices.append(f'Found {len(candidates)} of {config.numberOfSlips} requested unique combinations within the search budget.')
