@@ -505,6 +505,16 @@ test('unreachable Min explains the slate maximum instead of packing below the fl
   await expect(page.getByText(/pool max ~190/)).toBeVisible();
 });
 
+test('Lagos Min 500 packing shortage is not shown as a uniqueness failure', async ({ page }) => {
+  await mockApi(page);
+  const failed = { ...job, status: 'FAILED', outcome: { ...outcome, status: 'empty', generated: 0, failed: 10, errors: [{ code: 'SHORTAGE', message: 'No candidates within search budget.', retryable: false }] } };
+  await page.route('**/api/jobs/**', route => route.fulfill({ json: failed }));
+  await page.route('**/api/groups/test-group', route => route.fulfill({ json: { ...group, slips: [], job: failed, generationReport: { notices: ['Lagos Life packed 0 of 10 long tickets from 73 Statsman-eligible games (floor 500+, ≤20 legs). Widen the date range or wait for a deeper eligible slate — listing size alone is not enough after pick gates.', 'Fewer tickets are available without repeating exact selections or changing your constraints.'], diagnostics: { eligibleEvents: 73, foundSlips: 0, requestedSlips: 10, oddsBounds: { minimum: 1.1, maximum: 1389.6 } }, effectiveConfig: { minimumOdds: 500, maximumOdds: null, riskMode: 'LAGOS_LIFE' } } } }));
+  await page.goto('/result/test-group?job=test-job');
+  await expect(page.getByText(/Lagos Life packed 0 of 10 long tickets/)).toBeVisible();
+  await expect(page.getByText(/without repeating exact selections/)).toHaveCount(0);
+});
+
 test('exact-odds shortage explains the constraint instead of claiming matches are missing', async ({ page }) => {
   await mockApi(page);
   const failed = { ...job, status: 'FAILED', outcome: { ...outcome, status: 'empty', generated: 0, failed: 10, errors: [{ code: 'SHORTAGE', message: 'No candidates within search budget.', retryable: false }] } };

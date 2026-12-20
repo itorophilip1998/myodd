@@ -9,10 +9,14 @@ export function generationConstraintNote(report?: GenerationReport | null) {
   if (bounds?.unreachableFloor || (requested != null && bounds?.maximum != null && requested > bounds.maximum + 1e-9 && (report.diagnostics?.foundSlips ?? 0) === 0)) {
     return `Requested ticket odds from ${requested}+ could not be reached with this slate (pool max ~${bounds?.maximum ?? '?'}). Change the match days or lower Min.`;
   }
-  const uniqueNote = report.notices?.find(note => /previously generated ticket/i.test(note) || /without repeating/i.test(note));
-  if (uniqueNote && (report.diagnostics?.foundSlips ?? 0) < (report.diagnostics?.requestedSlips ?? 0)) {
-    return uniqueNote;
-  }
+  const found = report.diagnostics?.foundSlips ?? 0;
+  const requestedSlips = report.diagnostics?.requestedSlips ?? 0;
+  const priorNote = report.notices?.find(note => /previously generated ticket/i.test(note));
+  if (priorNote && found < requestedSlips) return priorNote;
+  const uniqueNote = report.notices?.find(note => /without repeating/i.test(note));
+  if (uniqueNote && found > 0 && found < requestedSlips) return uniqueNote;
+  const packedNote = report.notices?.find(note => /packed \d+ of \d+/i.test(note));
+  if (found === 0 && packedNote) return packedNote;
   return null;
 }
 

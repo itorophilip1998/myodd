@@ -121,6 +121,10 @@ def search_high_odds_plan(pool, config, original, rng=None):
     grab of every 1.30+ leg left only ~6 of 10 fillable; deal one leg at a time to the
     neediest ticket instead. After the floor, steer each ticket toward its own target
     so totals spread across the requested range instead of clustering.
+
+    A high Min such as 500 can still starve every ticket if the same dense legs are
+    split across 10 slips. When that happens, pack fewer simultaneous tickets and
+    keep the reachable slips instead of returning none.
     """
     rng = rng or random.Random()
     events = event_choices(pool, config)
@@ -338,17 +342,28 @@ def search_high_odds_plan(pool, config, original, rng=None):
                 found.append(candidate)
         return found
 
-    blocked: set = set()
-    used_matches_global: set[str] = set()
-    found = pack_batch(requested, blocked, used_matches_global) if requested else []
-    # Failed tickets must not permanently consume picks that leftover search can still use.
-    blocked = {
-        (s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '')
-        for candidate in found for s in candidate['selections']
-    }
-    used_matches_global = {
-        match_key(s) for candidate in found for s in candidate['selections']
-    }
+    def remember(found_tickets):
+        blocked_keys = {
+            (s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '')
+            for candidate in found_tickets for s in candidate['selections']
+        }
+        used_matches = {
+            match_key(s) for candidate in found_tickets for s in candidate['selections']
+        }
+        return blocked_keys, used_matches
+
+    found = []
+    # Try the requested width first, then shrink the simultaneous pack. Splitting a
+    # 500+ floor across too many tickets can leave every slip short even when fewer
+    # tickets would clear Min from the same slate.
+    if requested:
+        for want in range(requested, 0, -1):
+            trial = pack_batch(want, set(), set())
+            if len(trial) > len(found):
+                found = trial
+            if len(found) >= requested:
+                break
+    blocked, used_matches_global = remember(found)
     leftover_events = len({
         s.eventId for s in pool
         if selection_key(s) not in blocked and (not prefer_unique_matches or match_key(s) not in used_matches_global)
@@ -356,38 +371,49 @@ def search_high_odds_plan(pool, config, original, rng=None):
     extra_want = min(3, max(0, leftover_events // max(1, legs_needed)), max(0, capacity - len(found)))
     if extra_want and len(found) >= min(requested, working.numberOfSlips):
         found.extend(pack_batch(extra_want, blocked, used_matches_global))
-        blocked = {
-            (s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '')
-            for candidate in found for s in candidate['selections']
-        }
+        blocked, used_matches_global = remember(found)
 
-    pack_want = min(working.numberOfSlips + 3, max(len(found), requested))
+    pack_want = min(working.numberOfSlips + 3, max(len(found), requested, working.numberOfSlips))
+    # Finish leftover tickets one at a time so unused dense legs can still clear Min.
+    while found and len(found) < pack_want:
+        blocked_before, matches_before = set(blocked), set(used_matches_global)
+        extra = pack_batch(1, blocked, used_matches_global)
+        if not extra:
+            # A failed ticket must not keep the picks it consumed.
+            blocked, used_matches_global = blocked_before, matches_before
+            break
+        found.extend(extra)
+        blocked, used_matches_global = remember(found)
+
     if len(found) >= pack_want:
         return found[:pack_want], bounds
 
-    # Fill leftovers with steered random search on remaining picks (still capped at SportyBet max).
+    # Last resort only when packing found nothing: random search is a poor high-floor filler
+    # and must not rewrite the slate's theoretical odds bounds.
     remaining = [s for s in pool if selection_key(s) not in blocked]
-    if remaining and len(found) < pack_want:
-        least, most = target_leg_bounds(remaining, working.minimumOdds, working.maximumOdds or 1e6)
-        events_left = len({s.eventId for s in remaining})
-        least = min(max(least, 2), events_left, leg_cap) if events_left else least
-        most = min(max(most, least), events_left, leg_cap) if events_left else min(most, leg_cap)
-        scoped = working.model_copy(update={
-            'numberOfSlips': pack_want - len(found),
-            'minimumSelections': least,
-            'maximumSelections': most,
-        })
-        extra, possible = search(
-            remaining, scoped, original, rng=rng, blocked=blocked, steer=True, attempt_limit=30000,
-        )
-        extra = [
-            candidate for candidate in extra
-            if candidate['totalOdds'] + 1e-9 >= working.minimumOdds
-            and (working.maximumOdds is None or candidate['totalOdds'] <= working.maximumOdds + 1e-9)
-        ]
-        if possible:
-            bounds = {**bounds, **possible} if isinstance(bounds, dict) else possible
-        found.extend(extra)
+    if remaining and not found:
+        remaining_events = event_choices(remaining, working)
+        remaining_max = sorted((max(s.odds for s in options) for options in remaining_events.values()), reverse=True)
+        remaining_upper = math.prod(remaining_max[:min(leg_cap, len(remaining_max))]) if remaining_max else 0.0
+        if remaining_upper + 1e-9 >= working.minimumOdds:
+            least, most = target_leg_bounds(remaining, working.minimumOdds, working.maximumOdds or 1e6)
+            events_left = len({s.eventId for s in remaining})
+            least = min(max(least, 2), events_left, leg_cap) if events_left else least
+            most = min(max(most, least), events_left, leg_cap) if events_left else min(most, leg_cap)
+            scoped = working.model_copy(update={
+                'numberOfSlips': pack_want,
+                'minimumSelections': least,
+                'maximumSelections': most,
+            })
+            extra, _possible = search(
+                remaining, scoped, original, rng=rng, blocked=blocked, steer=True, attempt_limit=8000,
+            )
+            extra = [
+                candidate for candidate in extra
+                if candidate['totalOdds'] + 1e-9 >= working.minimumOdds
+                and (working.maximumOdds is None or candidate['totalOdds'] <= working.maximumOdds + 1e-9)
+            ]
+            found.extend(extra)
     if len(found) > pack_want:
         found = varied_candidates(found, working, rng, pack_want, ceiling)
     return found[:pack_want], bounds

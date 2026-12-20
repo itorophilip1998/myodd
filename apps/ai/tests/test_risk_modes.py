@@ -243,6 +243,36 @@ class LagoslifeUnlimitedTests(unittest.TestCase):
         self.assertTrue(all(t['totalOdds'] + 1e-9 >= 500 for t in tickets))
         self.assertTrue(all(len(t['selections']) <= 20 for t in tickets))
 
+    def test_lagos_min_500_ten_ticket_request_keeps_reachable_tickets(self):
+        """A 10-ticket Min 500 request must still return the slips this slate can clear."""
+        import random
+        from app.schemas import Market
+        from app.tools.search import search_high_odds_plan
+        config = parse_rules('Lagoslife Mode at least 500 odds. No maximum ticket odds.')
+        config.numberOfSlips = 10
+        config.maximumSelections = 20
+        pool = []
+        odds_cycle = (1.18, 1.22, 1.26, 1.28, 1.30, 1.33, 1.37, 1.42)
+        for event in range(73):
+            for index, odds in enumerate(odds_cycle):
+                price = 1.44 if event < 24 and index == 0 else odds
+                pool.append(selection(
+                    event, odds=price, probability=min(.9, 0.85 / price), market=str(18 + index),
+                    marketName='Over/Under', selectionName='Over 1.5', supported=Market.OVER_1_5,
+                    outcome=f'{event}-{index}',
+                ))
+        one = config.model_copy(update={'numberOfSlips': 1})
+        single, _ = search_high_odds_plan(pool, one, [], rng=random.Random(1))
+        self.assertGreaterEqual(len(single), 1)
+        tickets, bounds = search_high_odds_plan(pool, config, [], rng=random.Random(1))
+        self.assertGreaterEqual(len(tickets), 1)
+        self.assertTrue(all(ticket['totalOdds'] + 1e-9 >= 500 for ticket in tickets))
+        self.assertTrue(all(len(ticket['selections']) <= 20 for ticket in tickets))
+        self.assertGreaterEqual(bounds['maximum'], 500)
+        keys = [(s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '')
+                for ticket in tickets for s in ticket['selections']]
+        self.assertEqual(len(keys), len(set(keys)))
+
     def test_balanced_lagos_packing_shares_dense_legs_across_ten_tickets(self):
         """Round-robin packing should fill 10 from a slate greedy-first would starve."""
         from app.schemas import Market

@@ -28,6 +28,18 @@ it('explains an unreachable ticket-odds floor without emitting tickets below Min
   expect(message).toContain('pool max ~190');
   expect(message).not.toContain('No eligible matches');
 });
+it('does not blame uniqueness when Lagos packing found no tickets', () => {
+  const message = generationOutcomeMessage(shortage, {
+    notices: [
+      'Lagos Life packed 0 of 10 long tickets from 73 Statsman-eligible games (floor 500+, ≤20 legs). Widen the date range or wait for a deeper eligible slate — listing size alone is not enough after pick gates.',
+      'Fewer tickets are available without repeating exact selections or changing your constraints.',
+    ],
+    diagnostics: { requestedSlips: 10, foundSlips: 0, eligibleEvents: 73, selectionPool: 638, oddsBounds: { minimum: 1.1, maximum: 1389.6 } },
+    effectiveConfig: generationConfigSchema.parse({ minimumOdds: 500, maximumOdds: null, riskMode: 'LAGOS_LIFE' }),
+  });
+  expect(message).toContain('packed 0 of 10');
+  expect(message).not.toContain('without repeating');
+});
 it('distinguishes bookmaker validation and connectivity failures from search shortages', () => {
   const withCode = (code: 'UNAVAILABLE_MARKET' | 'NETWORK_ERROR') => ({ ...shortage, status: 'failed' as const, errors: [{ code, message: '', retryable: true }] });
   expect(generationOutcomeMessage(withCode('UNAVAILABLE_MARKET'), report(101))).toContain('could not be confirmed');

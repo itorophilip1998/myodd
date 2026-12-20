@@ -493,6 +493,7 @@ export class SlipsService implements OnModuleInit {
     const unique = new Map<string, RankedCandidate>();
     const priorFingerprints = await this.priorFingerprints(input);
     let skippedPrior = 0;
+    let skippedReuse = 0;
     for (const candidate of result.candidates) {
       const validated = await this.validator.validate(candidate.selections, effectiveConfig, fixtures);
       if (!validated) continue;
@@ -500,7 +501,7 @@ export class SlipsService implements OnModuleInit {
       if (unique.has(key)) continue;
       if (priorFingerprints.has(key)) { skippedPrior += 1; continue; }
       const keys = validated.map(selection => `${selection.eventId}|${selection.marketId}|${selection.outcomeId}|${selection.specifier ?? ''}`);
-      if (!effectiveConfig.preserveOriginalSelections && keys.some(key => usedSelections.has(key))) continue;
+      if (!effectiveConfig.preserveOriginalSelections && keys.some(key => usedSelections.has(key))) { skippedReuse += 1; continue; }
       keys.forEach(key => usedSelections.add(key));
       unique.set(key, { selections: validated, rankOrder: unique.size, slipScore: candidate.slipScore ?? 0 });
     }
@@ -517,7 +518,7 @@ export class SlipsService implements OnModuleInit {
       report.notices.push(`${result.candidates.length - candidates.length} candidates changed or failed final bookmaker validation.`);
     }
     if (skippedPrior) report.notices.push(`${skippedPrior} previously generated ticket${skippedPrior === 1 ? '' : 's'} skipped so this collection does not repeat earlier codes.`);
-    if (candidates.length < config.numberOfSlips) report.notices.push('Fewer tickets are available without repeating exact selections or changing your constraints.');
+    if ((skippedPrior || skippedReuse) && candidates.length < config.numberOfSlips) report.notices.push('Fewer tickets are available without repeating exact selections or changing your constraints.');
     if (effectiveConfig.preserveOriginalSelections && candidates.length > 1) report.notices.push('Pinned original selections are intentionally shared across tickets.');
     report.diagnostics.foundSlips = candidates.length;
     await this.prisma.generationJob.update({ where: { id: input.jobId }, data: { requestedCount: config.numberOfSlips } });
