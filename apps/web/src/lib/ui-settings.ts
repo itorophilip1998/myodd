@@ -13,6 +13,7 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   defaultMode: 'INVESTOR',
   defaultOperation: 'generate',
   defaultTickets: 10,
+  defaultTicketsRandom: false,
   defaultGames: null as null,
   defaultSplitParts: 5,
   defaultScope: 'prompt',
@@ -48,7 +49,8 @@ export function readUiSettings(): UiSettings {
       toastSounds: parsed.toastSounds !== false,
       defaultMode: parsed.defaultsVersion === 3 && ['OVER15_MACHINE', 'GOALS_DESK_V2', 'GGSP_V11', 'INVESTOR', 'GAMBLER', 'JAPA', 'LAGOS_LIFE', 'BASKETBALL'].includes(parsed.defaultMode ?? '') ? parsed.defaultMode! : 'INVESTOR',
       defaultOperation: parsed.defaultOperation === 'split' ? 'split' : 'generate',
-      defaultTickets: clampTickets(tickets === undefined ? DEFAULT_UI_SETTINGS.defaultTickets : tickets),
+      defaultTickets: parsed.defaultTicketsRandom === true ? null : clampTickets(tickets === undefined ? DEFAULT_UI_SETTINGS.defaultTickets : tickets),
+      defaultTicketsRandom: parsed.defaultTicketsRandom === true,
       defaultGames: clampTickets(parsed.defaultGames, MAX_GAMES_PER_TICKET),
       defaultSplitParts: clampTickets(parsed.defaultSplitParts ?? DEFAULT_UI_SETTINGS.defaultSplitParts),
       defaultScope: parsed.defaultScope === 'original_only' || parsed.defaultScope === 'upcoming' || parsed.defaultScope === 'prompt'

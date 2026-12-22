@@ -17,14 +17,14 @@ export class SlipValidatorService {
       const event = events.get(leg.eventId);
       const market = event?.markets.find(m => m.marketId === leg.marketId && (m.specifier ?? '') === (leg.specifier ?? ''));
       const outcome = market?.outcomes.find(o => o.outcomeId === leg.outcomeId && o.isActive);
-      if (!event || !market || !outcome || seenEvents.has(leg.eventId) || !Number.isFinite(outcome.odds) || !withinModeSelectionOdds(outcome.odds, config.riskMode)) return null;
+      if (!event || !market || !outcome || seenEvents.has(leg.eventId) || !Number.isFinite(outcome.odds) || !withinModeSelectionOdds(outcome.odds, config.riskMode, market.marketName, outcome.outcomeName, config.minimumOdds)) return null;
       if (!['', '0', 'active', 'open'].includes(market.status.toLowerCase())) return null;
       if (isVirtualGame(event)) return null;
       const systemPickMode = isSystemMode(config.riskMode)
         || config.riskMode === 'JAPA'
         || config.riskMode === 'LAGOS_LIFE';
       if (systemPickMode && !config.preserveOriginalSelections
-        && (!systemSelectionAllowed(market, outcome, config.riskMode) || /live|inplay|in play|finished|ended|closed|complete/i.test(event.matchStatus ?? ''))) return null;
+        && (!systemSelectionAllowed(market, outcome, config.riskMode, config.minimumOdds) || /live|inplay|in play|finished|ended|closed|complete/i.test(event.matchStatus ?? ''))) return null;
       const kickoff = new Date(event.kickoffAt).getTime();
       if (!Number.isFinite(kickoff) || kickoff <= Date.now()) return null;
       if (config.kickoffBefore && kickoff > new Date(config.kickoffBefore).getTime()) return null;
@@ -52,13 +52,12 @@ export class SlipValidatorService {
     if (config.includedTeams?.some(team => !validated.some(s => `${s.homeTeam} ${s.awayTeam}`.toLowerCase().includes(team.toLowerCase())))) return null;
     const odds = combinedOdds(validated.map(s => s.odds!));
     if (validated.length < config.minimumSelections || validated.length > config.maximumSelections) return null;
-    // Allow a small SportyBet price drift under the floor (Lagos packs land near 100).
-    const floor = config.minimumOdds * 0.97;
-    if (odds < floor || (config.maximumOdds != null && odds > config.maximumOdds)) return null;
+    // Candidate checks honor the requested floor. Booking confirmation may still allow tiny price drift.
+    if (odds + 1e-9 < config.minimumOdds || (config.maximumOdds != null && odds > config.maximumOdds)) return null;
     // Hard mode band when config still sits on it. Thin Goals Desk / nearest-odds soft floors
     // lower config.minimumOdds below MODE_ODDS — those tickets must not be dropped here.
     const modeBand = config.riskMode ? MODE_ODDS[config.riskMode as keyof typeof MODE_ODDS] : null;
-    if (modeBand && config.minimumOdds >= modeBand.minimum && odds < modeBand.minimum * 0.97) return null;
+    if (modeBand && config.minimumOdds >= modeBand.minimum && odds + 1e-9 < modeBand.minimum) return null;
     if (modeBand && modeBand.maximum != null && odds > modeBand.maximum) return null;
     return validated;
   }

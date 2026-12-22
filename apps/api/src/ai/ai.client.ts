@@ -14,7 +14,7 @@ const generationResponse = z.object({
   notices: z.array(z.string()), needsExpansion: z.boolean(), effectiveConfig: generationConfigSchema,
   pool: z.array(scoredSelection), modelVersion: z.string(),
   candidates: z.array(z.object({ selections: z.array(scoredSelection).min(1), totalOdds: z.number().finite().positive(), slipScore: z.number().finite(), fingerprint: z.string() })),
-  diagnostics: z.object({ requestedSlips: z.number().int(), foundSlips: z.number().int(), eligibleEvents: z.number().int(), preferredSelections: z.number().int(), selectionPool: z.number().int(), oddsBounds: z.object({ minimum: z.number(), maximum: z.number() }).nullable() }),
+  diagnostics: z.object({ requestedSlips: z.number().int(), foundSlips: z.number().int(), eligibleEvents: z.number().int(), preferredSelections: z.number().int(), selectionPool: z.number().int(), oddsBounds: z.object({ minimum: z.number(), maximum: z.number(), requestedFloor: z.number().optional(), unreachableFloor: z.boolean().optional() }).nullable() }),
 });
 
 export interface GenerationReport {
@@ -23,7 +23,7 @@ export interface GenerationReport {
   effectiveConfig: GenerationConfig;
   diagnostics: { requestedSlips: number; foundSlips: number; eligibleEvents: number;
     preferredSelections: number; selectionPool: number;
-    oddsBounds: { minimum: number; maximum: number } | null };
+    oddsBounds: { minimum: number; maximum: number; requestedFloor?: number; unreachableFloor?: boolean } | null };
 }
 
 export interface AiGenerationResult extends GenerationReport {

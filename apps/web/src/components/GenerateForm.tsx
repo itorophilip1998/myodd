@@ -3,7 +3,7 @@ import { track } from '@/lib/analytics';
 import { FormEvent, KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ModeInfo } from './ModeInfo';
 import { useRouter } from 'next/navigation';
-import { MAX_TICKET_ODDS, MODE_ODDS, addLagosDays, clampOddsToMode, lagosDateYmd, matchDayKickoffWindow, promptMatchDay, modeKeyFromLabel, previewOddsFromPrompt, readChatRequest, registryForMode, requestedTicketCount } from '@myodd/shared';
+import { MAX_TICKET_ODDS, MODE_ODDS, addLagosDays, clampOddsToMode, lagosDateYmd, matchDayKickoffWindow, maxPackableTicketOdds, promptMatchDay, modeKeyFromLabel, previewOddsFromPrompt, readChatRequest, registryForMode, requestedTicketCount } from '@myodd/shared';
 import { MarketPicker } from './MarketPicker';
 import { ProgressQuest } from './ProgressQuest';
 import { MatchDayPicker } from './MatchDayPicker';
@@ -28,7 +28,7 @@ const MODES = [
   { name: 'Investor Mode', key: 'INVESTOR' as const, risk: 'Recommended · lower odds', detail: 'Mixed tickets 3–6 · legs ≤1.30 (corners/shots/1·over ≤1.38) · Statsman', icon: '◈', tone: 'investor', recommended: true, primary: true, termsHash: 'mode-investor' },
   { name: 'Gambler Mode', key: 'GAMBLER' as const, risk: 'Medium risk', detail: 'Mixed tickets 6.1–20 · legs ≤1.30 (corners/shots/1·over ≤1.38) · Statsman', icon: '♧', tone: 'gambler', recommended: false, primary: true, termsHash: 'mode-gambler' },
   { name: 'Japa Mode', key: 'JAPA' as const, risk: 'High risk', detail: `Ticket 20.01–${MODE_ODDS.JAPA.maximum} · each game ≤1.35 · Statsman`, icon: '↗', tone: 'japa', recommended: false, primary: true, termsHash: 'mode-japa' },
-  { name: 'Lagoslife Mode', key: 'LAGOS_LIFE' as const, risk: 'Super high risk', detail: 'Ticket 100+ · no maximum · each game ≤1.35 · Statsman', icon: 'ϟ', tone: 'lagos', recommended: false, primary: true, termsHash: 'mode-lagos-life' },
+  { name: 'Lagoslife Mode', key: 'LAGOS_LIFE' as const, risk: 'Super high risk', detail: 'Ticket 100+ · any Min · Statsman', icon: 'ϟ', tone: 'lagos', recommended: false, primary: true, termsHash: 'mode-lagos-life' },
   { name: 'Over 1.5 Machine', key: 'OVER15_MACHINE' as const, risk: 'Low risk · O1.5 card', detail: 'Week by default · tickets 4–6 · legs ≤1.22 · no same-game repeat', icon: '◇', tone: 'over15', recommended: false, primary: false, termsHash: 'mode-over15-machine' },
   { name: 'Goals Desk v2', key: 'GOALS_DESK_V2' as const, risk: 'Low risk · all-4 Yes O1.5 · all-4 O2.5', detail: 'That day by default · date range OK · O1.5 lane 3–5 · O2.5 4–6', icon: '✦', tone: 'goalsdesk', recommended: false, primary: false, termsHash: 'mode-goals-desk-v2' },
   { name: 'GGSP v1.1', key: 'GGSP_V11' as const, risk: 'Low risk · Chaldean CLEAN O1.5', detail: 'That day · thin +1/+2 · tickets 3–4 · Asian O2 on 1.09–1.12', icon: '⬡', tone: 'ggsp', recommended: false, primary: false, termsHash: 'mode-ggsp-v11' },
@@ -63,6 +63,7 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
   const bookingCode = sourceCode ?? initialBookingCode;
   const [selectedMarketIds, setSelectedMarketIds] = useState<string[]>([]);
   const requestRef = useRef<{ payload: string; id: string } | null>(null);
+  const randomTicketsRef = useRef<number | null>(null);
   useEffect(() => { try { const ids = JSON.parse(sessionStorage.getItem('myodd-market-draft') ?? '[]'); if (Array.isArray(ids)) setSelectedMarketIds(ids.filter((id: unknown) => typeof id === 'string')); } catch {} }, []);
   function changeMarkets(ids: string[]) { if (ids.some(id => !selectedMarketIds.includes(id))) track('market_selected', { count: ids.length }); setSelectedMarketIds(ids); try { sessionStorage.setItem('myodd-market-draft', JSON.stringify(ids)); } catch {} }
   const [preferSource, setPreferSource] = useState(false);
@@ -87,7 +88,7 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
   const [predictionBook, setPredictionBook] = useState<PredictionBookPick[]>([]);
   const [bookOpen, setBookOpen] = useState(false);
   const bookApplied = useRef(false);
-  const [ticketCount, setTicketCount] = useState(() => String(initialControls.tickets ?? settings.defaultTickets ?? 10));
+  const [ticketCount, setTicketCount] = useState(() => String(initialControls.tickets ?? (settings.defaultTicketsRandom ? 'random' : settings.defaultTickets ?? 10)));
   const [gamesPerTicket, setGamesPerTicket] = useState(() => initialControls.games || settings.defaultGames ? String(initialControls.games ?? settings.defaultGames) : '');
   const [scope, setScope] = useState(settings.defaultScope);
   const [strict, setStrict] = useState(settings.defaultStrict);
@@ -144,7 +145,8 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
     if (initialInstruction || edited.current) return;
     setMode(MODES.find(item => item.key === settings.defaultMode)?.name ?? 'Investor Mode');
     if (!initialSplitInto) setOperation(settings.defaultOperation === 'split' ? 'split' : 'generate');
-    if (settings.defaultTickets) setTicketCount(String(settings.defaultTickets));
+    if (settings.defaultTicketsRandom) setTicketCount('random');
+    else if (settings.defaultTickets) setTicketCount(String(settings.defaultTickets));
     else if (settings.defaultTickets === null) setTicketCount('');
     if (settings.defaultSplitParts) setSplitCount(String(settings.defaultSplitParts));
     else if (settings.defaultSplitParts === null) setSplitCount('');
@@ -158,7 +160,7 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
       setRangeStart(start);
       setRangeEnd(addLagosDays(start, 6));
     }
-  }, [initialInstruction, initialSplitInto, settings.defaultMode, settings.defaultOperation, settings.defaultTickets, settings.defaultGames, settings.defaultSplitParts, settings.defaultScope, settings.defaultStrict, settings.defaultNearest, dateEdited]);
+  }, [initialInstruction, initialSplitInto, settings.defaultMode, settings.defaultOperation, settings.defaultTickets, settings.defaultTicketsRandom, settings.defaultGames, settings.defaultSplitParts, settings.defaultScope, settings.defaultStrict, settings.defaultNearest, dateEdited]);
   useEffect(() => {
     if (initialInstruction || edited.current) return;
     void api.preferences().then(({ preferences }) => {
@@ -188,7 +190,7 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
   const optionsSummary = useMemo(() => {
     if (wantsSplit) return `${effectiveSplit || '?'} parts`;
     const bits = [
-      ticketCount ? `${ticketCount} tix` : null,
+      ticketCount === 'random' ? 'random tix' : ticketCount ? `${ticketCount} tix` : null,
       oddsSource === 'manual' ? `${minOdds}–${maxOdds.trim() === '' ? 'no maximum' : maxOdds}` : null,
     ].filter(Boolean);
     return bits.join(' · ') || 'defaults';
@@ -271,7 +273,9 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
     speech.stop();
     const typedCode = parsedChat.bookingCode;
     const effectiveCode = (preferSource ? bookingCode : typedCode ?? bookingCode).trim().toUpperCase();
-    const uiTickets = !wantsSplit && ticketCount ? Number(ticketCount) : undefined;
+    const uiTickets = !wantsSplit && ticketCount === 'random'
+      ? (randomTicketsRef.current ??= 1 + Math.floor(Math.random() * MAX_TICKETS))
+      : !wantsSplit && ticketCount ? Number(ticketCount) : undefined;
     const rawMin = oddsSource === 'manual' ? Number(minOdds) : null;
     const rawMax = oddsSource === 'manual' ? (maxOdds.trim() === '' ? null : Number(maxOdds)) : null;
     const guard = systemMode ? ((requestedTicketCount(instruction) ?? 0) > MAX_TICKETS ? 'You can generate up to 10 tickets at a time.' : null) : generateGuardrailMessage({
@@ -369,6 +373,7 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
       const result = await api.generate({ ...payload, requestId: requestRef.current.id });
       try { sessionStorage.removeItem('myodd-generation-retry'); } catch {}
       requestRef.current = null;
+      randomTicketsRef.current = null;
       if (hasBook) {
         clearPredictionBook();
         setPredictionBook([]);
@@ -524,8 +529,9 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
                 </label>
               ) : (
                 <label>Tickets
-                  <select aria-label="Total tickets" value={ticketCount} onChange={e => { touch(); setTicketCount(e.target.value); }}>
+                  <select aria-label="Total tickets" value={ticketCount} onChange={e => { touch(); randomTicketsRef.current = null; setTicketCount(e.target.value); }}>
                     <option value="">Prompt</option>
+                    <option value="random">Random (1–10)</option>
                     {TICKET_CHOICES.map(n => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </label>
@@ -542,7 +548,10 @@ export function GenerateForm({ initialBookingCode = '', initialInstruction = '',
               <div className="compact-odds">
                 <div className="compact-odds-head">
                   <strong>Odds</strong>
-                  <span>{modeBand.minimum}–{modeBand.maximum ?? 'no maximum'}</span>
+                  <span>
+                    {modeBand.minimum}–{modeBand.maximum ?? 'no maximum'}
+                    {modeBand.key !== 'LAGOS_LIFE' && maxPackableTicketOdds(modeBand.key) != null && (modeBand.maximum == null || maxPackableTicketOdds(modeBand.key)! < modeBand.maximum) ? ` · Min packable ≤${maxPackableTicketOdds(modeBand.key)}` : ''}
+                  </span>
                 </div>
                   <div className="ticket-odds-inputs">
                     <label>Min<input type="number" inputMode="decimal" step="0.01" min={modeBand.minimum} max={modeBand.maximum ?? undefined} value={minOdds} onChange={e => { touch(); setOddsSource('manual'); setMinOdds(e.target.value); }} /></label>

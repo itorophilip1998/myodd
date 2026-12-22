@@ -1,4 +1,4 @@
-import { MAX_TICKET_ODDS, MODE_ODDS, requestedTicketCount, previewOddsFromPrompt, type ModeKey } from '@myodd/shared';
+import { MAX_TICKET_ODDS, MODE_ODDS, requestedTicketCount, previewOddsFromPrompt, unpackableMinOddsMessage, type ModeKey } from '@myodd/shared';
 import { MAX_GAMES_PER_TICKET, MAX_TICKETS } from './ui-settings';
 
 /** Pre-flight checks that should toast and abort before a generate job starts. */
@@ -39,6 +39,8 @@ export function generateGuardrailMessage(input: {
     if (rawMaxOdds != null && !Number.isFinite(rawMaxOdds)) {
       return 'Enter a valid Min and Max odds range.';
     }
+    const unpackable = unpackableMinOddsMessage(rawMinOdds, input.mode);
+    if (unpackable) return unpackable;
     if (input.mode !== 'LAGOS_LIFE' && (rawMinOdds > MAX_TICKET_ODDS || (rawMaxOdds != null && rawMaxOdds > MAX_TICKET_ODDS))) {
       return `Ticket odds cannot exceed ${MAX_TICKET_ODDS}. Lower the odds before generating.`;
     }
@@ -48,6 +50,8 @@ export function generateGuardrailMessage(input: {
   } else {
     const fromPrompt = previewOddsFromPrompt(instruction);
     if (fromPrompt) {
+      const unpackable = unpackableMinOddsMessage(fromPrompt.minimum, input.mode);
+      if (unpackable) return unpackable;
       if (input.mode !== 'LAGOS_LIFE' && (fromPrompt.minimum > MAX_TICKET_ODDS || (fromPrompt.maximum != null && fromPrompt.maximum > MAX_TICKET_ODDS))) {
         return `Ticket odds cannot exceed ${MAX_TICKET_ODDS}. Lower the odds in your prompt before generating.`;
       }
@@ -59,7 +63,7 @@ export function generateGuardrailMessage(input: {
   );
   const requested = oddsSource === 'manual' && rawMinOdds != null ? { minimum: rawMinOdds, maximum: rawMaxOdds } : previewOddsFromPrompt(instruction);
   const band = input.mode ? MODE_ODDS[input.mode] : null;
-  if (requested && band && (requested.minimum < band.minimum || (band.maximum != null && requested.maximum != null && requested.maximum > band.maximum))) {
+  if (requested && band && (requested.minimum < band.minimum || (band.maximum != null && requested.maximum != null && requested.maximum > band.maximum) || (band.maximum != null && requested.minimum > band.maximum))) {
     return 'This odds range is outside the selected mode. Change the mode or the range before generating.';
   }
   if (gamesAsk) {

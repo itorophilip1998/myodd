@@ -65,6 +65,8 @@ class RiskModeTests(unittest.TestCase):
         self.assertEqual((config.riskMode, config.riskPreference, config.minimumOdds, config.maximumOdds), ('INVESTOR', 'VERY_LOW', 3, 6))
 
     def test_compact_odds_tokens_are_parsed(self):
+        config = parse_rules('Create 3 codes between 100 and 200 odds using Lagoslife Mode')
+        self.assertEqual((config.minimumOdds, config.maximumOdds), (100, 200))
         config = parse_rules('Create 3 codes between 2ks and 5ks using Lagoslife Mode')
         self.assertEqual((config.minimumOdds, config.maximumOdds), (2000, 5000))
         from app.tools.odds_format import format_odds, parse_odds_token
@@ -89,6 +91,10 @@ class RiskModeTests(unittest.TestCase):
         self.assertFalse(within_mode_selection_odds(1.31, 'GAMBLER'))
         self.assertTrue(within_mode_selection_odds(1.35, 'JAPA'))
         self.assertFalse(within_mode_selection_odds(1.36, 'JAPA'))
+        self.assertTrue(within_mode_selection_odds(1.35, 'LAGOS_LIFE'))
+        self.assertFalse(within_mode_selection_odds(1.36, 'LAGOS_LIFE'))
+        self.assertTrue(within_mode_selection_odds(1.45, 'LAGOS_LIFE', ticket_minimum=500))
+        self.assertFalse(within_mode_selection_odds(1.46, 'LAGOS_LIFE', ticket_minimum=500))
         pool = [selection(event, odds, .9 / odds, market='18', marketName='Over/Under', selectionName='Over 1.5') for event in range(8) for odds in (1.12, 1.18, 1.22)]
         config = parse_rules('Investor Mode')
         config.numberOfSlips = 1
@@ -157,9 +163,14 @@ class LagoslifeUnlimitedTests(unittest.TestCase):
             with self.subTest(prompt=prompt):
                 config = parse_rules(prompt)
                 self.assertEqual((config.minimumOdds, config.maximumOdds), (100, 5_000_000))
-        for prompt, minimum in [('Lagoslife Mode', 100), ('Lagoslife Mode at least 500 odds. No maximum ticket odds.', 500)]:
+        for prompt, minimum in [
+            ('Lagoslife Mode', 100),
+            ('Lagoslife Mode at least 300 odds. No maximum ticket odds.', 300),
+            ('Lagoslife Mode at least 500 odds. No maximum ticket odds.', 500),
+            ('Lagoslife Mode at least 1000 odds. No maximum ticket odds.', 1000),
+        ]:
             config = parse_rules(prompt)
-            self.assertEqual((config.minimumOdds, config.maximumOdds), (minimum, None))
+            self.assertEqual((config.minimumOdds, config.maximumOdds), (minimum, None), prompt)
 
     def test_generates_above_five_million_without_a_product_cap(self):
         config = parse_rules('Lagoslife Mode')
@@ -191,8 +202,75 @@ class LagoslifeUnlimitedTests(unittest.TestCase):
         self.assertGreaterEqual(len(report['candidates']), 10)
         self.assertTrue(all(c['totalOdds'] >= 100 for c in report['candidates']))
         self.assertTrue(all(len(c['selections']) <= 20 for c in report['candidates']))
+        totals = [c['totalOdds'] for c in report['candidates'][:10]]
+        self.assertGreater(max(totals) - min(totals), 20)
         keys = [(s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '')
                 for c in report['candidates'] for s in c['selections']]
+        self.assertEqual(len(keys), len(set(keys)))
+
+    def test_unreachable_raised_lagos_floor_returns_no_tickets_below_min(self):
+        """Raising Min above the slate's 20-leg max must not emit tickets under that floor."""
+        from app.schemas import Market
+        from app.tools.search import search_high_odds_plan
+        config = parse_rules('Lagoslife Mode')
+        config.numberOfSlips = 10
+        config.maximumSelections = 20
+        config.minimumOdds = 300  # 1.30^20 ≈ 190, so this slate cannot clear 300
+        pool = [selection(
+            event, odds=1.30, probability=.72, market='18', marketName='Over/Under',
+            selectionName='Over 1.5', supported=Market.OVER_1_5,
+        ) for event in range(200)]
+        tickets, bounds = search_high_odds_plan(pool, config, [])
+        self.assertEqual(tickets, [])
+        self.assertLess(bounds['maximum'], 300)
+        self.assertTrue(bounds.get('unreachableFloor'))
+        self.assertEqual(bounds.get('requestedFloor'), 300)
+
+    def test_lagos_min_500_packs_when_legs_can_reach_it(self):
+        """A Lagos Min above 1.35^20 is accepted and packed with the raised per-game ceiling."""
+        from app.schemas import Market
+        from app.tools.search import search_high_odds_plan
+        config = parse_rules('Lagoslife Mode at least 500 odds. No maximum ticket odds.')
+        self.assertEqual(config.minimumOdds, 500)
+        config.numberOfSlips = 1
+        config.maximumSelections = 20
+        pool = [selection(
+            event, odds=1.37, probability=.45, market='18', marketName='Over/Under',
+            selectionName='Over 1.5', supported=Market.OVER_1_5,
+        ) for event in range(40)]
+        tickets, _bounds = search_high_odds_plan(pool, config, [])
+        self.assertGreaterEqual(len(tickets), 1)
+        self.assertTrue(all(t['totalOdds'] + 1e-9 >= 500 for t in tickets))
+        self.assertTrue(all(len(t['selections']) <= 20 for t in tickets))
+
+    def test_lagos_min_500_ten_ticket_request_keeps_reachable_tickets(self):
+        """A 10-ticket Min 500 request must still return the slips this slate can clear."""
+        import random
+        from app.schemas import Market
+        from app.tools.search import search_high_odds_plan
+        config = parse_rules('Lagoslife Mode at least 500 odds. No maximum ticket odds.')
+        config.numberOfSlips = 10
+        config.maximumSelections = 20
+        pool = []
+        odds_cycle = (1.18, 1.22, 1.26, 1.28, 1.30, 1.33, 1.37, 1.42)
+        for event in range(73):
+            for index, odds in enumerate(odds_cycle):
+                price = 1.44 if event < 24 and index == 0 else odds
+                pool.append(selection(
+                    event, odds=price, probability=min(.9, 0.85 / price), market=str(18 + index),
+                    marketName='Over/Under', selectionName='Over 1.5', supported=Market.OVER_1_5,
+                    outcome=f'{event}-{index}',
+                ))
+        one = config.model_copy(update={'numberOfSlips': 1})
+        single, _ = search_high_odds_plan(pool, one, [], rng=random.Random(1))
+        self.assertGreaterEqual(len(single), 1)
+        tickets, bounds = search_high_odds_plan(pool, config, [], rng=random.Random(1))
+        self.assertGreaterEqual(len(tickets), 1)
+        self.assertTrue(all(ticket['totalOdds'] + 1e-9 >= 500 for ticket in tickets))
+        self.assertTrue(all(len(ticket['selections']) <= 20 for ticket in tickets))
+        self.assertGreaterEqual(bounds['maximum'], 500)
+        keys = [(s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '')
+                for ticket in tickets for s in ticket['selections']]
         self.assertEqual(len(keys), len(set(keys)))
 
     def test_balanced_lagos_packing_shares_dense_legs_across_ten_tickets(self):
@@ -216,6 +294,47 @@ class LagoslifeUnlimitedTests(unittest.TestCase):
         self.assertGreaterEqual(len(tickets), 10)
         self.assertTrue(all(c['totalOdds'] >= 100 for c in tickets[:10]))
         self.assertTrue(all(len(c['selections']) <= 20 for c in tickets[:10]))
+
+    def test_lagos_tickets_spread_across_a_reachable_range(self):
+        import random
+        from app.schemas import Market
+        from app.tools.search import search_high_odds_plan
+        config = parse_rules('Lagoslife Mode')
+        config.numberOfSlips = 10
+        config.maximumSelections = 20
+        config.minimumOdds = 100
+        config.maximumOdds = 200
+        pool = [selection(
+            event, odds=1.30, probability=.72, market='18', marketName='Over/Under',
+            selectionName='Over 1.5', supported=Market.OVER_1_5,
+        ) for event in range(220)]
+        tickets, _ = search_high_odds_plan(pool, config, [], rng=random.Random(7))
+        totals = [c['totalOdds'] for c in tickets[:10]]
+        self.assertGreaterEqual(len(totals), 10)
+        self.assertTrue(all(100 <= total <= 200 for total in totals))
+        self.assertGreater(max(totals) - min(totals), 20)
+        self.assertEqual(len({c['fingerprint'] for c in tickets[:10]}), 10)
+
+    def test_lagos_mixed_odds_pack_inside_a_wide_range(self):
+        import random
+        from app.schemas import Market
+        from app.tools.search import search_high_odds_plan
+        config = parse_rules('Lagoslife Mode')
+        config.numberOfSlips = 4
+        config.maximumSelections = 20
+        config.minimumOdds = 100
+        config.maximumOdds = 250
+        odds_cycle = (1.22, 1.26, 1.28, 1.30, 1.32, 1.34)
+        pool = [selection(
+            event, odds=odds_cycle[event % len(odds_cycle)], probability=.72, market='18',
+            marketName='Over/Under', selectionName='Over 1.5', supported=Market.OVER_1_5,
+        ) for event in range(120)]
+        tickets, _ = search_high_odds_plan(pool, config, [], rng=random.Random(3))
+        totals = [c['totalOdds'] for c in tickets]
+        self.assertGreaterEqual(len(totals), 4)
+        self.assertTrue(all(100 <= total <= 250 for total in totals))
+        self.assertGreater(max(totals) - min(totals), 15)
+        self.assertEqual(len({c['fingerprint'] for c in tickets}), len(tickets))
 
 class SystemOddsMixTests(unittest.TestCase):
     def test_gambler_covers_the_full_band_without_repeating_picks(self):

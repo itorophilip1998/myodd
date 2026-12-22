@@ -2,10 +2,18 @@
 import re
 from app.tools.generation_limits import requested_ticket_count
 from app.tools.odds_format import extract_games_per_ticket, extract_odds_bounds, has_explicit_odds_request, has_safer_slang
+from app.tools.odds_policy import unpackable_min_odds_message
 from app.schemas import Config
+
 
 class ModeConstraintError(ValueError):
     pass
+
+
+def _reject_unpackable_min(mode: str, minimum: float) -> None:
+    message = unpackable_min_odds_message(minimum, mode)
+    if message:
+        raise ModeConstraintError(message)
 
 MODES = (
     (r'\bover\s*1\.?5\s+machines?\b', 'OVER15_MACHINE', 'VERY_LOW', 4., 6.),
@@ -104,6 +112,7 @@ def apply_named_mode(config: Config, instruction: str, *, lock_system: bool = Tr
         config = config.model_copy(update={'unhandledRequests': [*config.unhandledRequests, 'The selected mode replaced the earlier conflicting odds range.']})
     if maximum is not None and minimum > maximum:
         raise ModeConstraintError(f'{mode.replace("_", " ").title()} Mode requires odds from {low:g} to {high if high is not None else "no upper limit"}. Choose odds within that band or change mode.')
+    _reject_unpackable_min(mode, minimum)
     result = config.model_copy(update={'riskMode': mode, 'riskPreference': preference, 'minimumOdds': minimum, 'maximumOdds': maximum, 'allowOddsAdjustment': False})
     return Config.model_validate(result.model_dump())
 
@@ -151,6 +160,7 @@ def configure_mode(config: Config, mode: str | None) -> Config:
     maximum = min(high, requested_high) if high is not None and requested_high is not None else high if high is not None else requested_high
     if maximum is not None and minimum > maximum:
         raise ModeConstraintError(f'{mode} requires ticket odds from {low:g} to {high or "no upper limit"}.')
+    _reject_unpackable_min(mode, minimum)
     return Config.model_validate({**config.model_dump(), 'riskMode': mode,
                                   'riskPreference': preference, 'minimumOdds': minimum,
                                   'maximumOdds': maximum, 'allowOddsAdjustment': False})

@@ -55,13 +55,15 @@ export function SettingsForm() {
           <label>
             Default tickets
             <select
-              value={settings.defaultTickets ?? ''}
+              value={settings.defaultTicketsRandom ? 'random' : settings.defaultTickets ?? ''}
               onChange={e => {
-                update({ defaultTickets: e.target.value ? Number(e.target.value) : null });
+                const random = e.target.value === 'random';
+                update({ defaultTicketsRandom: random, defaultTickets: random || !e.target.value ? null : Number(e.target.value) });
                 play('click');
               }}
             >
               <option value="">Prompt</option>
+              <option value="random">Random (1–10)</option>
               {TICKET_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>

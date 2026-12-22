@@ -11,7 +11,7 @@ const EXPLANATIONS: Record<ModeKey, string> = {
   INVESTOR: 'Recommended system ticket for lower odds. Exclusive markets plus Statsman picks (BTTS, shots, team Over 0.5 / clean sheet, 1/over). Statsman ranks and gates every leg. No tackles or goal kicks. Mixed targets near 3, 4, 5, and 6. Filters improve selection quality; they do not guarantee wins. A ticket can still lose.',
   GAMBLER: 'Same markets and strict Statsman scoring as Investor, with mixed targets across 6.1–20. Investor stays recommended for its lower odds. Filters improve selection quality; they do not guarantee wins.',
   JAPA: 'High combined odds (20.01–100). Same Statsman pick gates as Investor/Gambler (no raw 1X2). Legs ≤1.35. Expect frequent losing tickets.',
-  LAGOS_LIFE: 'Highest target range (100+). Same Statsman pick gates as Investor/Gambler (no raw 1X2). Legs ≤1.35. Highly speculative — never treat as an income plan.',
+  LAGOS_LIFE: 'Highest target range (100+, any Min). Same Statsman pick gates as Investor/Gambler (no raw 1X2). Legs stay ≤1.35 unless a higher Min needs more to pack. Highly speculative — never treat as an income plan.',
   BASKETBALL: 'SportyBet basketball only. Options: Winner (incl. OT), Handicap (incl. OT), and Total points. Tickets 3–6 combined odds; each leg 1.10–1.50. Uses an odds-based basketball scorer — not Statsman. A ticket can still lose.',
 };
 

@@ -52,6 +52,7 @@ model SlipGroup {
   id                   String          @id @default(cuid())
   ownerId              String?         @map("owner_id")
   owner                AppUser?        @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  creatorScope         String?         @map("creator_scope")
   isPublic             Boolean         @default(false) @map("is_public")
   userSaved            Boolean         @default(false) @map("user_saved")
   isLegacy             Boolean         @default(false) @map("is_legacy")
@@ -68,6 +69,7 @@ model SlipGroup {
   jobs                 GenerationJob[]
 
   @@index([ownerId, createdAt])
+  @@index([creatorScope, createdAt])
   @@index([deleteAfter])
   @@index([lifecycleCheckedAt])
   @@index([userSaved, isPublic, createdAt])

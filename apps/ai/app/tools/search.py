@@ -91,12 +91,40 @@ def uses_high_odds_plan(config) -> bool:
     return config.riskMode in ('JAPA', 'LAGOS_LIFE') and not config.preserveOriginalSelections
 
 
+def _legs_to_clear_floor(odds_desc: list[float], floor: float, leg_cap: int) -> int | None:
+    """Fewest densest legs whose product reaches floor, or None if impossible within leg_cap."""
+    product = 1.0
+    for index, odds in enumerate(odds_desc[:leg_cap]):
+        product *= float(odds)
+        if product + 1e-9 >= floor:
+            return index + 1
+    return None
+
+
+def _typical_legs_to_clear_floor(event_odds: list[float], floor: float, leg_cap: int) -> int:
+    """Legs needed at a typical (median) event price, so capacity is not overstated."""
+    if not event_odds:
+        return leg_cap
+    typical = sorted(event_odds)[len(event_odds) // 2]
+    product = 1.0
+    for index in range(leg_cap):
+        product *= float(typical)
+        if product + 1e-9 >= floor:
+            return index + 1
+    return leg_cap
+
+
 def search_high_odds_plan(pool, config, original, rng=None):
     """Balance dense legs across tickets so early slips do not starve later ones.
 
     Lagos/Japa must clear 100+ (or 20+) with ≤20 SportyBet legs. A greedy first-ticket
     grab of every 1.30+ leg left only ~6 of 10 fillable; deal one leg at a time to the
-    neediest ticket instead.
+    neediest ticket instead. After the floor, steer each ticket toward its own target
+    so totals spread across the requested range instead of clustering.
+
+    A high Min such as 500 can still starve every ticket if the same dense legs are
+    split across 10 slips. When that happens, pack fewer simultaneous tickets and
+    keep the reachable slips instead of returning none.
     """
     rng = rng or random.Random()
     events = event_choices(pool, config)
@@ -108,112 +136,286 @@ def search_high_odds_plan(pool, config, original, rng=None):
     upper_bound = math.prod(max_event_odds[:min(leg_cap, len(max_event_odds))])
     lower_bound = math.prod(min_event_odds[:1]) if min_event_odds else 1.0
     bounds = {'minimum': round(lower_bound, 2), 'maximum': round(min(upper_bound, 1e12), 2)}
+    # Honor the requested floor. If this slate cannot reach it, return nothing below Min.
     if upper_bound + 1e-9 < config.minimumOdds:
+        bounds = {
+            **bounds,
+            'requestedFloor': round(config.minimumOdds, 2),
+            'unreachableFloor': True,
+        }
+        return [], bounds
+    if config.maximumOdds is not None and lower_bound > config.maximumOdds + 1e-9:
         return [], bounds
 
-    blocked = set()
-    open_max = config.maximumOdds is None
-    # Slight headroom for price drift; keep low so more tickets can share dense legs.
-    pack_floor = float(config.minimumOdds) * (1.03 if config.numberOfSlips > 1 and open_max else 1.0)
-    # Extra candidates so a few booking validation drops still leave a full request.
-    pack_want = config.numberOfSlips + (3 if config.numberOfSlips >= 10 else 0)
+    working = config
+    pack_floor = float(working.minimumOdds)
+    ceiling = working.maximumOdds if working.maximumOdds is not None else upper_bound
+    ceiling = min(float(ceiling), upper_bound)
+    # Booking buffer only when the slate has spare depth — otherwise +3 starves every ticket
+    # below the floor (e.g. 220×1.30 across 13 tickets → 17 legs ≈ 86 < 100).
+    dense_legs = _legs_to_clear_floor(max_event_odds, pack_floor, leg_cap) or leg_cap
+    typical_legs = _typical_legs_to_clear_floor(max_event_odds, pack_floor, leg_cap)
+    legs_needed = max(dense_legs, typical_legs)
+    selection_count = sum(len(options) for options in events.values())
+    unique_capacity = max(1, len(events) // max(1, legs_needed))
+    selection_capacity = max(1, selection_count // max(1, legs_needed))
+    # Prefer unique matches only when the slate can still fill the requested tickets.
+    prefer_unique_matches = unique_capacity >= max(1, working.numberOfSlips)
+    capacity = unique_capacity if prefer_unique_matches else selection_capacity
+    requested = min(working.numberOfSlips, capacity)
 
-    tickets: list[list] = [[] for _ in range(pack_want)]
-    products = [1.0] * pack_want
-    used_events = [set() for _ in range(pack_want)]
-
-    def pick_score(s):
-        return (
-            float(s.odds or 1),
-            float(s.probability or 0) * statsman_search_boost(s),
-            1.0 if is_statsman_goals_leg(s) else 0.0,
-        )
-
-    def best_available(ticket_idx: int):
-        best = None
-        best_key = None
-        for eid, options in events.items():
-            if eid in used_events[ticket_idx]:
-                continue
-            for s in options:
-                if selection_key(s) in blocked:
-                    continue
-                if config.maximumOdds is not None:
-                    nxt = products[ticket_idx] * float(s.odds)
-                    if nxt > config.maximumOdds + 1e-9 and products[ticket_idx] + 1e-9 < config.minimumOdds:
-                        continue
-                key = pick_score(s)
-                if best_key is None or key > best_key:
-                    best, best_key = s, key
-        return best
-
-    # Deal densest remaining legs round-robin to the lowest-product ticket still under the floor.
-    while True:
-        needy = [
-            i for i in range(pack_want)
-            if products[i] + 1e-9 < pack_floor and len(tickets[i]) < leg_cap
-        ]
-        if not needy:
-            break
-        needy.sort(key=lambda i: (products[i], len(tickets[i])))
-        progressed = False
-        for i in needy:
-            pick = best_available(i)
-            if pick is None:
-                continue
-            nxt = products[i] * float(pick.odds)
-            if config.maximumOdds is not None and nxt > config.maximumOdds + 1e-9:
-                continue
-            tickets[i].append(pick)
-            used_events[i].add(pick.eventId)
-            products[i] = nxt
-            blocked.add(selection_key(pick))
-            progressed = True
-        if not progressed:
-            break
-
-    found = []
-    for ticket, product in zip(tickets, products):
-        if len(ticket) < 2 or product + 1e-9 < config.minimumOdds:
-            continue
-        if config.maximumOdds is not None and product > config.maximumOdds + 1e-9:
-            continue
+    def candidate_from_ticket(ticket, product):
+        rounded = round(product, 2)
+        if len(ticket) < 2 or rounded + 1e-9 < working.minimumOdds:
+            return None
+        if working.maximumOdds is not None and rounded > working.maximumOdds + 1e-9:
+            return None
         if not unique_ticket(ticket):
-            continue
+            return None
         joint_log = sum(math.log(max(.000001, s.probability)) for s in ticket)
-        found.append({
+        return {
             'selections': [s.model_dump(mode='json') for s in ticket],
-            'totalOdds': round(product, 2),
+            'totalOdds': rounded,
             'slipScore': round(math.exp(joint_log) * 100, 8),
             'fingerprint': fingerprint(ticket),
             '_rank': joint_log,
             '_preferred': 1.0,
             '_original': 0.0,
             '_goals': sum(1 for s in ticket if is_statsman_goals_leg(s)) / len(ticket),
-        })
+        }
 
-    found.sort(key=lambda c: (-c['totalOdds'], -c['_rank']))
+    def pack_batch(pack_want: int, blocked: set, used_matches_global: set):
+        tickets: list[list] = [[] for _ in range(pack_want)]
+        products = [1.0] * pack_want
+        used_events = [set() for _ in range(pack_want)]
+        log_low = math.log(max(working.minimumOdds, 1.01))
+        log_high = math.log(max(working.minimumOdds, ceiling, 1.01))
+        if pack_want and log_high - log_low > 1e-9:
+            targets = [
+                math.exp(log_low + (index + rng.random()) / pack_want * (log_high - log_low))
+                for index in range(pack_want)
+            ]
+            rng.shuffle(targets)
+        else:
+            targets = [working.minimumOdds] * pack_want
+
+        def unused_match_available() -> bool:
+            if not prefer_unique_matches:
+                return False
+            for options in events.values():
+                if options and match_key(options[0]) not in used_matches_global:
+                    return True
+            return False
+
+        def remaining_event_caps(ticket_idx: int, skip_used_matches: bool) -> list[tuple]:
+            caps = []
+            for eid, options in events.items():
+                if eid in used_events[ticket_idx]:
+                    continue
+                if skip_used_matches and options and match_key(options[0]) in used_matches_global:
+                    continue
+                usable = [float(s.odds) for s in options if selection_key(s) not in blocked]
+                if usable:
+                    caps.append((eid, max(usable)))
+            caps.sort(key=lambda item: item[1], reverse=True)
+            return caps
+
+        def floor_reachable(ticket_idx: int, nxt: float, event_id, caps: list[tuple]) -> bool:
+            if nxt + 1e-9 >= pack_floor:
+                return True
+            rem = leg_cap - len(tickets[ticket_idx]) - 1
+            if rem <= 0:
+                return False
+            others = [odds for eid, odds in caps if eid != event_id]
+            if len(others) < rem:
+                return False
+            return nxt * math.prod(others[:rem]) + 1e-9 >= pack_floor
+
+        def best_available(ticket_idx: int, aiming: float, clearing_floor: bool):
+            best = None
+            best_key = None
+            skip_used_matches = unused_match_available()
+            caps = remaining_event_caps(ticket_idx, skip_used_matches)
+            slots = max(1, leg_cap - len(tickets[ticket_idx]))
+            want_leg = (max(aiming, pack_floor) / max(products[ticket_idx], 1e-9)) ** (1 / slots)
+            reachable = []
+            fallback = []
+            for eid, options in events.items():
+                if eid in used_events[ticket_idx]:
+                    continue
+                if skip_used_matches and match_key(options[0]) in used_matches_global:
+                    continue
+                for s in options:
+                    if selection_key(s) in blocked:
+                        continue
+                    nxt = products[ticket_idx] * float(s.odds)
+                    if working.maximumOdds is not None and nxt > working.maximumOdds + 1e-9:
+                        continue
+                    if (
+                        not clearing_floor
+                        and products[ticket_idx] + 1e-9 >= working.minimumOdds
+                        and abs(math.log(max(nxt, 1.01)) - math.log(max(aiming, 1.01)))
+                        > abs(math.log(max(products[ticket_idx], 1.01)) - math.log(max(aiming, 1.01))) + 1e-9
+                    ):
+                        continue
+                    keeps_floor = floor_reachable(ticket_idx, nxt, eid, caps)
+                    if clearing_floor:
+                        key = (
+                            1 if keeps_floor else 0,
+                            -abs(math.log(max(float(s.odds), 1.01)) - math.log(max(want_leg, 1.01))),
+                            float(s.probability or 0) * statsman_search_boost(s),
+                            1.0 if is_statsman_goals_leg(s) else 0.0,
+                            rng.random(),
+                        )
+                    else:
+                        # After the floor, prefer the leg that lands closest to this ticket's target.
+                        key = (
+                            -abs(math.log(max(nxt, 1.01)) - math.log(max(aiming, 1.01))),
+                            float(s.probability or 0) * statsman_search_boost(s),
+                            1.0 if is_statsman_goals_leg(s) else 0.0,
+                            rng.random(),
+                        )
+                    (reachable if keeps_floor or not clearing_floor else fallback).append((key, s))
+            pool_for_pick = reachable or fallback
+            for key, candidate in pool_for_pick:
+                if best_key is None or key > best_key:
+                    best, best_key = candidate, key
+            return best
+
+        def deal(ticket_idx: int, pick) -> None:
+            tickets[ticket_idx].append(pick)
+            used_events[ticket_idx].add(pick.eventId)
+            used_matches_global.add(match_key(pick))
+            products[ticket_idx] *= float(pick.odds)
+            blocked.add(selection_key(pick))
+
+        # Phase 1: clear the requested floor while steering toward each ticket's own target.
+        while True:
+            needy = [
+                i for i in range(pack_want)
+                if products[i] + 1e-9 < pack_floor and len(tickets[i]) < leg_cap
+            ]
+            if not needy:
+                break
+            needy.sort(key=lambda i: (products[i], len(tickets[i])))
+            progressed = False
+            for i in needy:
+                pick = best_available(i, max(targets[i], pack_floor), clearing_floor=True)
+                if pick is None:
+                    continue
+                nxt = products[i] * float(pick.odds)
+                if working.maximumOdds is not None and nxt > working.maximumOdds + 1e-9:
+                    continue
+                deal(i, pick)
+                progressed = True
+            if not progressed:
+                break
+
+        # Phase 2: keep dealing toward each ticket's own target so totals do not cluster at Min.
+        while True:
+            needy = [
+                i for i in range(pack_want)
+                if products[i] + 1e-9 >= pack_floor
+                and products[i] + 1e-9 < targets[i]
+                and len(tickets[i]) < leg_cap
+            ]
+            if not needy:
+                break
+            needy.sort(key=lambda i: (products[i] / max(targets[i], 1.01), len(tickets[i])))
+            progressed = False
+            for i in needy:
+                pick = best_available(i, targets[i], clearing_floor=False)
+                if pick is None:
+                    continue
+                nxt = products[i] * float(pick.odds)
+                if working.maximumOdds is not None and nxt > working.maximumOdds + 1e-9:
+                    continue
+                deal(i, pick)
+                progressed = True
+            if not progressed:
+                break
+
+        found = []
+        for ticket, product in zip(tickets, products):
+            candidate = candidate_from_ticket(ticket, product)
+            if candidate:
+                found.append(candidate)
+        return found
+
+    def remember(found_tickets):
+        blocked_keys = {
+            (s['eventId'], s['marketId'], s['outcomeId'], s.get('specifier') or '')
+            for candidate in found_tickets for s in candidate['selections']
+        }
+        used_matches = {
+            match_key(s) for candidate in found_tickets for s in candidate['selections']
+        }
+        return blocked_keys, used_matches
+
+    found = []
+    # Try the requested width first, then shrink the simultaneous pack. Splitting a
+    # 500+ floor across too many tickets can leave every slip short even when fewer
+    # tickets would clear Min from the same slate.
+    if requested:
+        for want in range(requested, 0, -1):
+            trial = pack_batch(want, set(), set())
+            if len(trial) > len(found):
+                found = trial
+            if len(found) >= requested:
+                break
+    blocked, used_matches_global = remember(found)
+    leftover_events = len({
+        s.eventId for s in pool
+        if selection_key(s) not in blocked and (not prefer_unique_matches or match_key(s) not in used_matches_global)
+    })
+    extra_want = min(3, max(0, leftover_events // max(1, legs_needed)), max(0, capacity - len(found)))
+    if extra_want and len(found) >= min(requested, working.numberOfSlips):
+        found.extend(pack_batch(extra_want, blocked, used_matches_global))
+        blocked, used_matches_global = remember(found)
+
+    pack_want = min(working.numberOfSlips + 3, max(len(found), requested, working.numberOfSlips))
+    # Finish leftover tickets one at a time so unused dense legs can still clear Min.
+    while found and len(found) < pack_want:
+        blocked_before, matches_before = set(blocked), set(used_matches_global)
+        extra = pack_batch(1, blocked, used_matches_global)
+        if not extra:
+            # A failed ticket must not keep the picks it consumed.
+            blocked, used_matches_global = blocked_before, matches_before
+            break
+        found.extend(extra)
+        blocked, used_matches_global = remember(found)
+
     if len(found) >= pack_want:
         return found[:pack_want], bounds
 
-    # Fill leftovers with steered random search on remaining picks (still capped at SportyBet max).
+    # Last resort only when packing found nothing: random search is a poor high-floor filler
+    # and must not rewrite the slate's theoretical odds bounds.
     remaining = [s for s in pool if selection_key(s) not in blocked]
-    if remaining and len(found) < pack_want:
-        least, most = target_leg_bounds(remaining, config.minimumOdds, config.maximumOdds or 1e6)
-        events_left = len({s.eventId for s in remaining})
-        least = min(max(least, 2), events_left, leg_cap) if events_left else least
-        most = min(max(most, least), events_left, leg_cap) if events_left else min(most, leg_cap)
-        scoped = config.model_copy(update={
-            'numberOfSlips': pack_want - len(found),
-            'minimumSelections': least,
-            'maximumSelections': most,
-        })
-        extra, possible = search(
-            remaining, scoped, original, rng=rng, blocked=blocked, steer=True, attempt_limit=30000,
-        )
-        if possible:
-            bounds = possible
-        found.extend(extra)
+    if remaining and not found:
+        remaining_events = event_choices(remaining, working)
+        remaining_max = sorted((max(s.odds for s in options) for options in remaining_events.values()), reverse=True)
+        remaining_upper = math.prod(remaining_max[:min(leg_cap, len(remaining_max))]) if remaining_max else 0.0
+        if remaining_upper + 1e-9 >= working.minimumOdds:
+            least, most = target_leg_bounds(remaining, working.minimumOdds, working.maximumOdds or 1e6)
+            events_left = len({s.eventId for s in remaining})
+            least = min(max(least, 2), events_left, leg_cap) if events_left else least
+            most = min(max(most, least), events_left, leg_cap) if events_left else min(most, leg_cap)
+            scoped = working.model_copy(update={
+                'numberOfSlips': pack_want,
+                'minimumSelections': least,
+                'maximumSelections': most,
+            })
+            extra, _possible = search(
+                remaining, scoped, original, rng=rng, blocked=blocked, steer=True, attempt_limit=8000,
+            )
+            extra = [
+                candidate for candidate in extra
+                if candidate['totalOdds'] + 1e-9 >= working.minimumOdds
+                and (working.maximumOdds is None or candidate['totalOdds'] <= working.maximumOdds + 1e-9)
+            ]
+            found.extend(extra)
+    if len(found) > pack_want:
+        found = varied_candidates(found, working, rng, pack_want, ceiling)
     return found[:pack_want], bounds
 
 

@@ -41,11 +41,12 @@ export class SystemFixtureLoader {
     window: MatchDayWindow,
     onProgress?: (detail: string) => Promise<unknown>,
     mode?: GenerationConfig['riskMode'],
+    ticketMinimum?: number | null,
   ): Promise<SystemFixtureSnapshot> {
-    const key = `${mode ?? 'INVESTOR'}:${window.matchDate}:${window.matchDateEnd}:${window.kickoffBefore.slice(0, 16)}`;
+    const key = `${mode ?? 'INVESTOR'}:${ticketMinimum ?? ''}:${window.matchDate}:${window.matchDateEnd}:${window.kickoffBefore.slice(0, 16)}`;
     let entry = this.snapshots.get(key);
     if (!entry || entry.until <= Date.now()) {
-      const value = this.fetch(window, onProgress, mode);
+      const value = this.fetch(window, onProgress, mode, ticketMinimum);
       entry = { until: Infinity, value }; this.snapshots.set(key, entry);
       // Keep successful boards warm through prepare → concurrent booking validation (month ranges take longer).
       try { const snapshot = await value; entry.until = Date.now() + (snapshot.notices.length ? 15000 : 300000); }
@@ -61,6 +62,7 @@ export class SystemFixtureLoader {
     window: MatchDayWindow,
     onProgress?: (detail: string) => Promise<unknown>,
     mode?: GenerationConfig['riskMode'],
+    ticketMinimum?: number | null,
   ): Promise<SystemFixtureSnapshot> {
     // SportyBet pcUpcomingEvents accepts up to 720h (~30 days); longer UI ranges still load that feed.
     const timelineHours = Math.min(720, Math.max(24, Math.ceil((Date.parse(window.kickoffBefore) - Date.now()) / 3600000) + 6));
@@ -74,8 +76,9 @@ export class SystemFixtureLoader {
     const pageSize = basketball ? 50 : PAGE_SIZE;
     const pageGapMs = basketball ? 400 : 100;
     const enoughGames = enoughGamesForMode(mode);
-    // Japa / Lagos Life share Investor listing markets; SportyBet systemMode only accepts the fixed set.
+    // Keep each mode's own per-game band. Lagos/Japa must not inherit Investor's 1.30 listing cap.
     const systemMode = mode === 'OVER15_MACHINE' || mode === 'GOALS_DESK_V2' || mode === 'GGSP_V11' || mode === 'GAMBLER'
+      || mode === 'JAPA' || mode === 'LAGOS_LIFE'
       ? mode
       : 'INVESTOR';
 
@@ -94,6 +97,7 @@ export class SystemFixtureLoader {
           page = await this.provider.getFixtures({
             pageNum, pageSize, timelineHours, todayGames: false,
             marketIds, systemOnly: !basketball, systemMode: basketball ? null : systemMode, sportId,
+            ticketMinimum: mode === 'LAGOS_LIFE' ? ticketMinimum : undefined,
           });
         } catch (error) {
           pageError = error;
@@ -140,7 +144,7 @@ export class SystemFixtureLoader {
       );
     }
     const day = [...listed.values()].filter(f => inWindow(f, window)).sort((a, b) => a.kickoffAt.localeCompare(b.kickoffAt) || a.eventId.localeCompare(b.eventId));
-    const fixtures = (basketball ? day : day.map(f => systemFixture(f, mode))).filter(f => f.markets.length);
+    const fixtures = (basketball ? day : day.map(f => systemFixture(f, mode, mode === 'LAGOS_LIFE' ? ticketMinimum : undefined))).filter(f => f.markets.length);
     const notices = [
       failures ? `${failures} daily fixture pages were unavailable; coverage is partial.` : '',
       rateLimited && listed.size ? 'SportyBet rate-limited later listing pages; using the games already loaded.' : '',

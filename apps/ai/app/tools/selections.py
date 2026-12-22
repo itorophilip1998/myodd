@@ -74,7 +74,7 @@ def eligible(selection, config):
             and not is_virtual_game(selection)
             and not removed_specialty_market(selection.marketId, selection.marketName, selection.selectionName)
             and within_mode_selection_odds(
-                selection.odds, config.riskMode, selection.marketName, selection.selectionName)
+                selection.odds, config.riskMode, selection.marketName, selection.selectionName, config.minimumOdds)
             and not any(t.casefold() in teams for t in config.excludedTeams)
             and not any(t.casefold() in league for t in config.excludedLeagues)
             and (not config.includedLeagues or any(t.casefold() in league for t in config.includedLeagues))

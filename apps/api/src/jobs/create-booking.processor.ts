@@ -89,12 +89,12 @@ export class CreateBookingProcessor extends WorkerHost {
       }
       const confirmed = selections.map(s => {
         const accepted = booking.selections.find(b => b.eventId === s.eventId && b.marketId === s.marketId && b.outcomeId === s.outcomeId && b.specifier === s.specifier)!;
-        if (!Number.isFinite(accepted.odds) || !withinModeSelectionOdds(accepted.odds!, data.config.riskMode)) throw new Error('SportyBet did not confirm valid odds');
+        if (!Number.isFinite(accepted.odds) || !withinModeSelectionOdds(accepted.odds!, data.config.riskMode, accepted.marketName ?? s.marketName, accepted.selectionName ?? s.selectionName, data.config.minimumOdds)) throw new Error('SportyBet did not confirm valid odds');
         return { ...s, odds: accepted.odds };
       });
       const totalOdds = Math.round(confirmed.reduce((n, s) => n * s.odds!, 1) * 100) / 100;
-      // 3% floor slack matches slip validation — Lagos packs land just over 100 and prices move.
-      const floor = data.config.minimumOdds * 0.97;
+      // Tiny booking-time drift only after the candidate was already inside the requested range.
+      const floor = data.config.minimumOdds * 0.99;
       if (totalOdds < floor || (data.config.maximumOdds != null && totalOdds > data.config.maximumOdds)) {
         throw new Error('Confirmed odds are outside requested range');
       }

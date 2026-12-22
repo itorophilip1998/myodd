@@ -41,7 +41,7 @@ Typical labels: Over 1.5 Machine, Goals Desk v2, Investor, Gambler (incl. “Gam
 
 **GGSP v1.1** sits with them. Chaldean CLEAN roots 7–8 on home+away (skip toxic 54/62); HARD/SOFT league skips; Over 1.5 only; that day by default (date range OK); up to 10 tickets at 3–4; no same-game repeat; legs 1.10–1.25. See [ggsp-v11.md](./ggsp-v11.md).
 
-Investor and Gambler are system tickets scored by the **Statsman engine**. The Create form keeps the match day (one day or a range up to ~6 months; SportyBet’s upcoming feed usually covers about the next 30 days) and hides tickets, games, odds, markets, and split. Markets are the exclusive list plus Statsman ticket options. Investor builds mixed tickets near 3, 4, 5, and 6 (band 3–6) and stays recommended for those lower odds. Gambler uses the same options across 6.1–20. Each selection is 1.10–1.30 (corners, shots/SOT, 1·over/2·over up to 1.38). Japa and Lagos Life use the same Statsman pick gates with legs ≤1.35, denser packing under SportyBet’s 20-leg share cap, and their own ticket-odds bands. Filters do not guarantee wins. See [investor-system-mode.md](./investor-system-mode.md) and [statsman-mode.md](./statsman-mode.md).
+Investor and Gambler are system tickets scored by the **Statsman engine**. The Create form keeps the match day (one day or a range up to ~6 months; SportyBet’s upcoming feed usually covers about the next 30 days) and hides tickets, games, odds, markets, and split. Markets are the exclusive list plus Statsman ticket options. Investor builds mixed tickets near 3, 4, 5, and 6 (band 3–6) and stays recommended for those lower odds. Gambler uses the same options across 6.1–20. Each selection is 1.10–1.30 (corners, shots/SOT, 1·over/2·over up to 1.38). Japa and Lagos Life use the same Statsman pick gates, denser packing under SportyBet’s 20-leg share cap, and their own ticket-odds bands. Japa legs stay ≤1.35. Lagoslife keeps legs ≤1.35 unless a higher Min needs a higher per-game ceiling to pack in 20 games. Filters do not guarantee wins. See [investor-system-mode.md](./investor-system-mode.md) and [statsman-mode.md](./statsman-mode.md).
 
 ## Fixture scope
 
@@ -54,8 +54,10 @@ Investor and Gambler are system tickets scored by the **Statsman engine**. The C
 
 - Football, pre-match; one selection per event.
 - Across a collection, one pick (event, market, outcome, and line) is used on at most one ticket. The same match may appear again only with a different option. Pinned original selections may be shared. A shortage returns fewer tickets instead of a repeated option.
-- Ticket count and games-per-ticket limits enforced in UI + API.
-- Nearest-odds adjustment only when explicitly allowed; cannot escape a named mode band.
+- The same ticket fingerprint is not saved twice in one collection, and later collections for the same signed-in user or guest session skip fingerprints already generated.
+- Ticket count can be chosen from 1–10 or Random. Games-per-ticket limits stay enforced in UI + API.
+- Named-mode Min and Max are honored strictly. Lagoslife accepts any Min from 100 up. A Japa Min above its packable ceiling is still rejected. If the slate cannot reach Min, no tickets below that floor are created.
+- Nearest-odds adjustment only when explicitly allowed; cannot escape a named mode band or a user-set Min/Max.
 - myOdd never stakes; it only creates anonymous booking/share codes.
 
 ## Related

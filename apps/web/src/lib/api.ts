@@ -180,7 +180,7 @@ export interface GenerationReport {
   splitDetails?: { requestedParts: number; originalSelections: number; eligibleSelections: number; skippedSelections: number; strategy: string };
   notices: string[];
   diagnostics: { requestedSlips: number; foundSlips: number; eligibleEvents: number; selectionPool: number;
-    oddsBounds: { minimum: number; maximum: number } | null };
+    oddsBounds: { minimum: number; maximum: number; requestedFloor?: number; unreachableFloor?: boolean } | null };
   effectiveConfig: { riskMode?: string | null; riskPreference?: string; numberOfSlips?: number; minimumOdds: number; maximumOdds: number | null; minimumSelections: number;
     maximumSelections: number; fixtureMode: string; marketPolicy: string; allowOddsAdjustment: boolean };
 }
